@@ -1,6 +1,6 @@
 import { Menu } from 'lucide-react';
 
-export type AppView = 'stories' | 'read' | 'write' | 'saved' | 'profile';
+export type AppView = 'stories' | 'read' | 'sitemap';
 
 interface HeaderProps {
   sidebarOpen: boolean;

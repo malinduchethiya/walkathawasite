@@ -24,7 +24,6 @@ import type {
   StoryChapter,
   StoryComment,
   StoryDraftInput,
-  UserBookmark,
   UserPrivate,
   UserProfile,
 } from '../types/story';
@@ -37,11 +36,9 @@ import {
   normalizeSeoKeywords,
   sanitizeHandle,
   slugifyCategory,
-  validateProfileInput,
   validateSeoInput,
   validateStoryInput,
 } from '../utils/storyUtils';
-import { STARTER_STORY_BUNDLES } from '../data/starterStories';
 
 function toMillis(value: unknown): number {
   if (value instanceof Timestamp) {
@@ -180,28 +177,6 @@ export async function ensureUserDocuments(
   }
 
   return { profile, privateInfo };
-}
-
-export async function updateUserProfileRecord(
-  uid: string,
-  updates: { displayName: string; handle: string; bio: string; photoURL: string }
-): Promise<void> {
-  const validationErrors = validateProfileInput(updates);
-  if (validationErrors.length > 0) {
-    throw new Error(validationErrors[0]);
-  }
-  const path = `users/${uid}`;
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      displayName: updates.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
-      handle: updates.handle.trim().slice(0, BLUEPRINT_LIMITS.HANDLE_MAX),
-      bio: updates.bio.trim().slice(0, BLUEPRINT_LIMITS.BIO_MAX),
-      photoURL: updates.photoURL.trim().slice(0, BLUEPRINT_LIMITS.PHOTO_URL_MAX),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
 }
 
 export function subscribeCategories(
@@ -411,31 +386,6 @@ export function subscribeAllStoriesForAdmin(
   );
 }
 
-export function subscribeUserStories(
-  uid: string,
-  onData: (stories: Story[]) => void,
-  onError: (err: Error) => void
-): Unsubscribe {
-  const path = 'stories';
-  const q = query(collection(db, 'stories'), where('authorId', '==', uid));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: Story[] = snapshot.docs
-        .map((docSnap) => mapStoryDoc(docSnap.id, docSnap.data() as Record<string, unknown>))
-        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-      onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    }
-  );
-}
-
 export async function fetchStoryChapters(
   storyId: string,
   ownerUid?: string
@@ -465,124 +415,6 @@ export async function fetchStoryChaptersForAdmin(storyId: string): Promise<Story
       .sort((a, b) => a.chapterNumber - b.chapterNumber);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function saveStoryWithChapters(
-  user: User,
-  profile: UserProfile,
-  input: StoryDraftInput,
-  existingStoryId?: string
-): Promise<string> {
-  const validationErrors = validateStoryInput(input);
-  if (validationErrors.length > 0) {
-    throw new Error(validationErrors[0]);
-  }
-
-  const storyId = existingStoryId || generateSafeDocId('story');
-  const storyPath = `stories/${storyId}`;
-  const cleanCategory = normalizeCategoryName(input.category);
-  const cleanCover = (input.coverImageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
-
-  try {
-    const batch = writeBatch(db);
-    const storyRef = doc(db, 'stories', storyId);
-
-    if (!existingStoryId) {
-      batch.set(storyRef, {
-        title: input.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
-        excerpt: input.excerpt.trim().slice(0, BLUEPRINT_LIMITS.STORY_EXCERPT_MAX),
-        category: cleanCategory,
-        coverImageURL: cleanCover,
-        authorId: user.uid,
-        authorName: profile.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
-        authorPhotoURL: profile.photoURL.trim().slice(0, BLUEPRINT_LIMITS.PHOTO_URL_MAX),
-        authorVerified: false,
-        views: 0,
-        chapterCount: input.chapters.length,
-        status: input.status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      input.chapters.forEach((chapter, idx) => {
-        const chapterId = generateSafeDocId(`ch${idx + 1}`);
-        const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
-        const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
-        batch.set(chapterRef, {
-          storyId,
-          authorId: user.uid,
-          status: input.status,
-          chapterNumber: idx + 1,
-          title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
-          content: chapter.content.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_CONTENT_MAX),
-          imageURL: chImage,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-    } else {
-      const existingChapters = await fetchStoryChapters(storyId, user.uid);
-      const existingMap = new Map(existingChapters.map((c) => [c.id, c]));
-      const keptIds = new Set<string>();
-
-      batch.update(storyRef, {
-        title: input.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
-        excerpt: input.excerpt.trim().slice(0, BLUEPRINT_LIMITS.STORY_EXCERPT_MAX),
-        category: cleanCategory,
-        coverImageURL: cleanCover,
-        authorName: profile.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
-        authorPhotoURL: profile.photoURL.trim().slice(0, BLUEPRINT_LIMITS.PHOTO_URL_MAX),
-        chapterCount: input.chapters.length,
-        status: input.status,
-        updatedAt: serverTimestamp(),
-      });
-
-      input.chapters.forEach((chapter, idx) => {
-        const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
-        if (chapter.id && existingMap.has(chapter.id)) {
-          keptIds.add(chapter.id);
-          const chapterRef = doc(db, 'stories', storyId, 'chapters', chapter.id);
-          batch.update(chapterRef, {
-            chapterNumber: idx + 1,
-            title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
-            content: chapter.content.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_CONTENT_MAX),
-            imageURL: chImage,
-            status: input.status,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          const newChapterId = generateSafeDocId(`ch${idx + 1}`);
-          const chapterRef = doc(db, 'stories', storyId, 'chapters', newChapterId);
-          batch.set(chapterRef, {
-            storyId,
-            authorId: user.uid,
-            status: input.status,
-            chapterNumber: idx + 1,
-            title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
-            content: chapter.content.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_CONTENT_MAX),
-            imageURL: chImage,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      });
-
-      existingChapters.forEach((oldCh) => {
-        if (!keptIds.has(oldCh.id)) {
-          batch.delete(doc(db, 'stories', storyId, 'chapters', oldCh.id));
-        }
-      });
-    }
-
-    await batch.commit();
-    return storyId;
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      existingStoryId ? OperationType.UPDATE : OperationType.CREATE,
-      storyPath
-    );
   }
 }
 
@@ -738,21 +570,6 @@ export async function adminQuickUpdateStoryCategory(
   }
 }
 
-export async function deleteStoryWithChapters(storyId: string, authorId: string): Promise<void> {
-  const path = `stories/${storyId}`;
-  try {
-    const chapters = await fetchStoryChapters(storyId, authorId);
-    const batch = writeBatch(db);
-    chapters.forEach((chapter) => {
-      batch.delete(doc(db, 'stories', storyId, 'chapters', chapter.id));
-    });
-    batch.delete(doc(db, 'stories', storyId));
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
-  }
-}
-
 export async function adminDeleteStoryWithChapters(storyId: string): Promise<void> {
   const path = `stories/${storyId}`;
   try {
@@ -848,136 +665,6 @@ export async function deleteStoryComment(storyId: string, commentId: string): Pr
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
-}
-
-export function subscribeUserBookmarks(
-  uid: string,
-  onData: (bookmarks: UserBookmark[]) => void,
-  onError: (err: Error) => void
-): Unsubscribe {
-  const path = `users/${uid}/bookmarks`;
-  const q = query(collection(db, 'users', uid, 'bookmarks'), where('uid', '==', uid));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: UserBookmark[] = snapshot.docs
-        .map((docSnap) => {
-          const data = docSnap.data();
-          return {
-            uid: String(data.uid ?? uid),
-            storyId: String(data.storyId ?? docSnap.id),
-            storyTitle: String(data.storyTitle ?? ''),
-            storyCategory: String(data.storyCategory ?? ''),
-            createdAtMs: toMillis(data.createdAt),
-          };
-        })
-        .sort((a, b) => b.createdAtMs - a.createdAtMs);
-      onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    }
-  );
-}
-
-export async function toggleUserBookmark(
-  uid: string,
-  story: Story,
-  currentlyBookmarked: boolean
-): Promise<void> {
-  const path = `users/${uid}/bookmarks/${story.id}`;
-  const bookmarkRef = doc(db, 'users', uid, 'bookmarks', story.id);
-  try {
-    if (currentlyBookmarked) {
-      await deleteDoc(bookmarkRef);
-    } else {
-      await setDoc(bookmarkRef, {
-        uid,
-        storyId: story.id,
-        storyTitle: story.title.slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
-        storyCategory: story.category.slice(0, BLUEPRINT_LIMITS.CATEGORY_MAX),
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      currentlyBookmarked ? OperationType.DELETE : OperationType.CREATE,
-      path
-    );
-  }
-}
-
-export async function seedStarterStoriesToFirestore(
-  user: User,
-  profile: UserProfile,
-  existingIds: Set<string> = new Set(),
-  onProgress?: (uploaded: number, total: number) => void
-): Promise<number> {
-  const pending = STARTER_STORY_BUNDLES.filter((bundle) => !existingIds.has(bundle.story.id));
-  if (pending.length === 0) {
-    return 0;
-  }
-
-  // Keep each batch <= 3 stories so security rules stay well below Firestore's 20 get()/exists() per-batch limit
-  const CHUNK_SIZE = 3;
-  let uploaded = 0;
-
-  for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
-    const chunk = pending.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-
-    for (const bundle of chunk) {
-      const storyId = bundle.story.id;
-      const storyRef = doc(db, 'stories', storyId);
-
-      batch.set(storyRef, {
-        title: bundle.story.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
-        excerpt: bundle.story.excerpt.trim().slice(0, BLUEPRINT_LIMITS.STORY_EXCERPT_MAX),
-        category: bundle.story.category,
-        coverImageURL: '',
-        authorId: user.uid,
-        authorName: profile.displayName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
-        authorPhotoURL: profile.photoURL.trim().slice(0, BLUEPRINT_LIMITS.PHOTO_URL_MAX),
-        authorVerified: false,
-        views: 0,
-        chapterCount: bundle.chapters.length,
-        status: 'published',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      bundle.chapters.forEach((chapter, chIdx) => {
-        const chapterId = chapter.id || `ch_${chIdx + 1}`;
-        const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
-        batch.set(chapterRef, {
-          storyId,
-          authorId: user.uid,
-          status: 'published',
-          chapterNumber: chIdx + 1,
-          title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
-          content: chapter.content.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_CONTENT_MAX),
-          imageURL: '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-    }
-
-    try {
-      await batch.commit();
-      uploaded += chunk.length;
-      onProgress?.(uploaded, pending.length);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'stories');
-    }
-  }
-
-  return uploaded;
 }
 
 export interface BulkImportProgress {

@@ -74,40 +74,131 @@ test('buildSitemapEntries and buildSitemapXml produce valid deduplicated Sitemap
     now: new Date('2026-11-26T00:00:00Z'),
   });
 
-  assert.equal(entries.length, 5); // home + 2 stories + 2 unique categories
+  assert.equal(entries.length, 6); // home + /sitemap + 2 stories + 2 unique categories
   assert.equal(entries[0].loc, 'https://walkathawa.lk/');
-  assert.equal(entries[1].loc, 'https://walkathawa.lk/story/story_1');
-  assert.equal(entries[1].lastmod, '2026-11-20');
-  assert.equal(entries[3].loc, 'https://walkathawa.lk/?category=Drama');
-  assert.equal(entries[4].loc, 'https://walkathawa.lk/?category=Slice%20of%20Life');
+  assert.equal(entries[1].loc, 'https://walkathawa.lk/sitemap');
+  assert.equal(entries[2].loc, 'https://walkathawa.lk/story/story_1');
+  assert.equal(entries[2].lastmod, '2026-11-20');
+  assert.equal(entries[4].loc, 'https://walkathawa.lk/?category=Drama');
+  assert.equal(entries[5].loc, 'https://walkathawa.lk/?category=Slice%20of%20Life');
 
   const xml = buildSitemapXml(entries);
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'));
   assert.ok(xml.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+  assert.ok(xml.includes('<loc>https://walkathawa.lk/sitemap</loc>'));
   assert.ok(xml.includes('<loc>https://walkathawa.lk/story/story_2</loc>'));
   assert.ok(xml.includes('<loc>https://walkathawa.lk/?category=Slice%20of%20Life</loc>'));
   assert.ok(xml.trimEnd().endsWith('</urlset>'));
 });
 
-test('parseAppRoute and path builders handle admin, story, and category routes', () => {
-  assert.deepEqual(parseAppRoute('/admin'), { isAdmin: true, storyId: null, category: null });
+test('buildSitemapEntries generates gallery and category pagination pages', () => {
+  const entries = buildSitemapEntries({
+    origin: 'https://www.walkathawa.site',
+    pageSize: 2,
+    stories: [
+      { id: 's1', category: 'Drama', updatedAt: '2026-12-01T00:00:00Z' },
+      { id: 's2', category: 'Drama', updatedAt: '2026-12-01T00:00:00Z' },
+      { id: 's3', category: 'Drama', updatedAt: '2026-12-01T00:00:00Z' },
+      { id: 's4', category: 'Mystery', updatedAt: '2026-12-01T00:00:00Z' },
+    ],
+    categories: ['Drama', 'Mystery'],
+    now: new Date('2026-12-04T00:00:00Z'),
+  });
+
+  const locs = entries.map((e) => e.loc);
+  assert.ok(locs.includes('https://www.walkathawa.site/'));
+  assert.ok(locs.includes('https://www.walkathawa.site/sitemap'));
+  assert.ok(locs.includes('https://www.walkathawa.site/?page=2'));
+  assert.ok(locs.includes('https://www.walkathawa.site/?category=Drama'));
+  assert.ok(locs.includes('https://www.walkathawa.site/?category=Drama&page=2'));
+  assert.ok(!locs.includes('https://www.walkathawa.site/?category=Mystery&page=2'));
+});
+
+test('parseAppRoute and path builders handle admin, sitemap, story, category, and page routes', () => {
+  assert.deepEqual(parseAppRoute('/admin'), {
+    isAdmin: true,
+    isSitemap: false,
+    storyId: null,
+    category: null,
+    page: 1,
+  });
+  assert.deepEqual(parseAppRoute('/sitemap'), {
+    isAdmin: false,
+    isSitemap: true,
+    storyId: null,
+    category: null,
+    page: 1,
+  });
   assert.deepEqual(parseAppRoute('/story/story_abc123'), {
     isAdmin: false,
+    isSitemap: false,
     storyId: 'story_abc123',
     category: null,
+    page: 1,
   });
-  assert.deepEqual(parseAppRoute('/', '?category=Slice%20of%20Life'), {
+  assert.deepEqual(parseAppRoute('/', '?category=Slice%20of%20Life&page=3'), {
     isAdmin: false,
+    isSitemap: false,
     storyId: null,
     category: 'Slice of Life',
+    page: 3,
   });
-  assert.deepEqual(parseAppRoute('/', '?category=All'), {
+  assert.deepEqual(parseAppRoute('/', '?category=All&page=2'), {
     isAdmin: false,
+    isSitemap: false,
     storyId: null,
     category: null,
+    page: 2,
   });
 
   assert.equal(buildStoryPath('story_1'), '/story/story_1');
   assert.equal(buildCategoryPath('All'), '/');
+  assert.equal(buildCategoryPath('All', 2), '/?page=2');
   assert.equal(buildCategoryPath('Slice of Life'), '/?category=Slice%20of%20Life');
+  assert.equal(buildCategoryPath('Slice of Life', 3), '/?category=Slice%20of%20Life&page=3');
 });
+
+test('Firestore runQuery parsers extract published story IDs, updatedAt, and active categories', async () => {
+  const {
+    extractDocIdFromResourceName,
+    parseCategoriesFromRunQuery,
+    parsePublishedStoriesFromRunQuery,
+  } = await import('./firestoreSitemap.ts');
+
+  assert.equal(
+    extractDocIdFromResourceName(
+      'projects/advance-sandbox-gmzf6/databases/ai-studio-1/documents/stories/story_abc'
+    ),
+    'story_abc'
+  );
+
+  const parsedStories = parsePublishedStoriesFromRunQuery([
+    {
+      document: {
+        name: 'projects/p/databases/d/documents/stories/story_101',
+        updateTime: '2026-12-01T10:00:00Z',
+        fields: {
+          category: { stringValue: 'Coastal Legends' },
+          updatedAt: { timestampValue: '2026-12-02T05:30:00Z' },
+        },
+      },
+    },
+    { readTime: '2026-12-02T05:30:00Z' },
+  ]);
+
+  assert.deepEqual(parsedStories.stories, [
+    { id: 'story_101', category: 'Coastal Legends', updatedAt: '2026-12-02T05:30:00Z' },
+  ]);
+  assert.deepEqual(parsedStories.categories, ['Coastal Legends']);
+
+  const parsedCats = parseCategoriesFromRunQuery([
+    {
+      document: {
+        name: 'projects/p/databases/d/documents/categories/cat_1',
+        fields: { name: { stringValue: 'Folklore' } },
+      },
+    },
+  ]);
+  assert.deepEqual(parsedCats, ['Folklore']);
+});
+

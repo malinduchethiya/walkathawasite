@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Story, StoryCategory } from '../types/story';
 import { STORIES_PER_PAGE, paginateStories } from '../utils/storyUtils';
 import { StoryCard } from './StoryCard';
@@ -6,12 +6,14 @@ import { StoryCard } from './StoryCard';
 interface StoryGridProps {
   stories: Story[];
   loading: boolean;
+  page: number;
   selectedCategory: StoryCategory | 'All';
   searchQuery: string;
   emptyTitle?: string;
   emptyDescription?: string;
   emptyAction?: ReactNode;
   showClearAction?: boolean;
+  onPageChange: (page: number) => void;
   onClearFilters?: () => void;
   onOpenStory: (story: Story) => void;
 }
@@ -19,32 +21,24 @@ interface StoryGridProps {
 export function StoryGrid({
   stories,
   loading,
+  page,
   selectedCategory,
   searchQuery,
   emptyTitle = 'No stories found',
   emptyDescription = 'Try adjusting your search query or selecting another category.',
   emptyAction,
   showClearAction = true,
+  onPageChange,
   onClearFilters,
   onOpenStory,
 }: StoryGridProps) {
-  const [page, setPage] = useState(1);
   const isFiltered = selectedCategory !== 'All' || searchQuery.trim() !== '';
-
-  useEffect(() => {
-    setPage(1);
-  }, [selectedCategory, searchQuery, stories.length]);
 
   const { items: pageStories, currentPage, totalPages } = paginateStories(
     stories,
     page,
     STORIES_PER_PAGE
   );
-
-  const handlePageChange = (nextPage: number) => {
-    setPage(nextPage);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
 
   return (
     <section className="max-w-[1380px] mx-auto px-4 sm:px-6 pt-9 pb-16">
@@ -115,7 +109,7 @@ export function StoryGrid({
               <button
                 type="button"
                 disabled={currentPage <= 1}
-                onClick={() => handlePageChange(currentPage - 1)}
+                onClick={() => onPageChange(currentPage - 1)}
                 className="px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d202e] text-[#d5d9e6] hover:bg-[#25293b] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Previous
@@ -126,7 +120,7 @@ export function StoryGrid({
               <button
                 type="button"
                 disabled={currentPage >= totalPages}
-                onClick={() => handlePageChange(currentPage + 1)}
+                onClick={() => onPageChange(currentPage + 1)}
                 className="px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d202e] text-[#d5d9e6] hover:bg-[#25293b] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Next

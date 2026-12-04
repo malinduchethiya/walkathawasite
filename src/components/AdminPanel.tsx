@@ -50,6 +50,7 @@ import {
 } from '../utils/storyUtils';
 import {
   DEFAULT_PUBLIC_SITE_URL,
+  buildRobotsTxt,
   buildSitemapEntries,
   buildSitemapXml,
 } from '../utils/seoFiles';
@@ -72,15 +73,8 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     authLoading,
     authError,
     signInWithGoogle,
-    signInWithEmail,
-    resendVerificationEmail,
     signOutUser,
   } = useAuth();
-
-  // Auth gate state (zero hardcoded passwords)
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loginStatus, setLoginStatus] = useState<string | null>(null);
 
   // Admin workspace state
   const [activeTab, setActiveTab] = useState<AdminTab>('stories');
@@ -213,31 +207,6 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     return filteredStories.slice(start, start + ADMIN_STORIES_PER_PAGE);
   }, [filteredStories, safeAdminPage]);
 
-  const handleEmailLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoginStatus(null);
-    if (!loginEmail.trim() || !loginPassword) {
-      setLoginStatus('Enter both email and password.');
-      return;
-    }
-    try {
-      await signInWithEmail(loginEmail, loginPassword);
-      setLoginPassword('');
-    } catch {
-      // Error surfaced via authError
-    }
-  };
-
-  const handleSendVerification = async () => {
-    setLoginStatus(null);
-    try {
-      await resendVerificationEmail();
-      setLoginStatus('Verification email sent. Check your inbox, verify, then reload this page.');
-    } catch {
-      // Error surfaced via authError
-    }
-  };
-
   const openNewStoryEditor = () => {
     setEditingStory(null);
     setTitle('');
@@ -354,7 +323,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     setAdminNotice(null);
     setAdminError(null);
     try {
-      // Save brand-new custom category to Firestore /categories automatically if not already present
+      // Save brand-new custom category automatically if not already present
       const existsAlready = allCategories.some(
         (c) => c.toLowerCase() === chosenCategory.toLowerCase()
       );
@@ -365,7 +334,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
       await adminSaveStoryWithChapters(user, draft, editingStory);
       setEditorOpen(false);
       setEditingStory(null);
-      setAdminNotice(editingStory ? 'Story updated in Firestore.' : 'Story published to Firestore.');
+      setAdminNotice(editingStory ? 'Story updated.' : 'Story published.');
     } catch (err) {
       setEditorErrors([err instanceof Error ? err.message : 'Unable to save story.']);
     } finally {
@@ -394,7 +363,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     try {
       await adminDeleteStoryWithChapters(storyId);
       setConfirmDeleteStoryId(null);
-      setAdminNotice('Story deleted from Firestore.');
+      setAdminNotice('Story deleted.');
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Unable to delete story.');
     } finally {
@@ -421,7 +390,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     try {
       await createCategoryRecord(user, clean);
       setNewCategoryName('');
-      setAdminNotice(`Category "${clean}" added to Firestore.`);
+      setAdminNotice(`Category "${clean}" added.`);
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Unable to create category.');
     } finally {
@@ -453,7 +422,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     try {
       await deleteCategoryRecord(categoryId);
       setConfirmDeleteCatId(null);
-      setAdminNotice('Custom category deleted from Firestore.');
+      setAdminNotice('Custom category deleted.');
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Unable to delete category.');
     }
@@ -484,7 +453,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
       });
       setSeoKeywordsInput(saved.keywords);
       setAdminNotice(
-        `SEO settings saved to Firestore (${parseSeoKeywords(saved.keywords).length} keywords active across the site).`
+        `SEO settings saved (${parseSeoKeywords(saved.keywords).length} keywords active across the site).`
       );
     } catch (err) {
       setAdminError(err instanceof Error ? err.message : 'Unable to save SEO settings.');
@@ -560,11 +529,11 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
       setImportSummary(summary);
       if (summary.cancelled) {
         setAdminNotice(
-          `Import stopped: ${summary.uploaded} stories uploaded to Firestore (${summary.skippedDuplicates} duplicates skipped).`
+          `Import stopped: ${summary.uploaded} stories imported (${summary.skippedDuplicates} duplicates skipped).`
         );
       } else {
         setAdminNotice(
-          `Bulk import complete: ${summary.uploaded} individual stories uploaded to Firestore (${summary.skippedDuplicates} duplicates skipped, ${summary.failed} failed).`
+          `Bulk import complete: ${summary.uploaded} individual stories imported (${summary.skippedDuplicates} duplicates skipped, ${summary.failed} failed).`
         );
       }
     } catch (err) {
@@ -591,9 +560,6 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
   if (!isAdmin) {
     const isSignedInWrongEmail = Boolean(
       user && user.email?.toLowerCase() !== ADMIN_EMAIL.toLowerCase()
-    );
-    const isAdminUnverified = Boolean(
-      user && user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() && !user.emailVerified
     );
 
     return (
@@ -622,16 +588,16 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
           <div className="w-full max-w-md bg-[#1d202e] rounded-xl p-7 sm:p-8 border border-[#262a3d]">
             <h1 className="text-xl font-semibold text-white">walkathawa Admin</h1>
             <p className="mt-1.5 text-xs text-[#9ea4b8] leading-relaxed">
-              Sign in with the administrator account ({ADMIN_EMAIL}) to manage stories, images,
-              and categories in Firestore.
+              Sign in with the verified administrator Google account ({ADMIN_EMAIL}) to manage
+              stories, images, categories, and SEO.
             </p>
 
-            {(authError || loginStatus) && (
+            {authError && (
               <div
                 role="alert"
                 className="mt-4 bg-[#2a1922] border border-[#5a293a] rounded-lg px-3.5 py-2.5 text-xs text-[#f7a8b6]"
               >
-                {authError || loginStatus}
+                {authError}
               </div>
             )}
 
@@ -652,92 +618,16 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
               </div>
             )}
 
-            {isAdminUnverified && (
-              <div className="mt-5 space-y-3">
-                <p className="text-xs text-[#d5d9e6] bg-[#141621] border border-[#2a2e42] rounded-lg p-3.5">
-                  Your email address must be verified before Firestore allows administrator writes.
-                </p>
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void handleSendVerification()}
-                  className="w-full px-4 py-2.5 text-sm font-medium bg-[#3b82f6] hover:bg-[#2563eb] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Send Verification Email
-                </button>
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={() => void signOutUser()}
-                  className="w-full px-4 py-2 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#d5d9e6] rounded-lg transition-colors cursor-pointer"
-                >
-                  Sign Out
-                </button>
-              </div>
-            )}
-
             {!user && (
-              <div className="mt-6 space-y-5">
+              <div className="mt-6">
                 <button
                   type="button"
                   disabled={authLoading}
                   onClick={() => void signInWithGoogle()}
                   className="w-full px-4 py-2.5 text-sm font-medium bg-[#8d64cc] hover:bg-[#7d54be] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  {authLoading ? 'Signing in...' : 'Continue with Google'}
+                  {authLoading ? 'Signing in...' : 'Sign in with Google'}
                 </button>
-
-                <div className="flex items-center gap-3 text-[11px] text-[#7f859b]">
-                  <div className="h-px flex-1 bg-[#2a2e42]" />
-                  <span>or email &amp; password</span>
-                  <div className="h-px flex-1 bg-[#2a2e42]" />
-                </div>
-
-                <form onSubmit={(e) => void handleEmailLogin(e)} noValidate className="space-y-3.5">
-                  <div>
-                    <label
-                      htmlFor="admin-email"
-                      className="block text-xs font-medium text-[#c2c6d4] mb-1.5"
-                    >
-                      Admin Email
-                    </label>
-                    <input
-                      id="admin-email"
-                      type="email"
-                      autoComplete="username"
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder={ADMIN_EMAIL}
-                      className="w-full bg-[#141621] text-sm text-white placeholder-[#6f758b] px-3.5 py-2.5 rounded-lg border border-[#2a2e42] focus:border-[#8d64cc] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="admin-password"
-                      className="block text-xs font-medium text-[#c2c6d4] mb-1.5"
-                    >
-                      Password
-                    </label>
-                    <input
-                      id="admin-password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter admin password"
-                      className="w-full bg-[#141621] text-sm text-white placeholder-[#6f758b] px-3.5 py-2.5 rounded-lg border border-[#2a2e42] focus:border-[#8d64cc] focus:outline-none"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={authLoading}
-                    className="w-full px-4 py-2.5 text-sm font-medium bg-[#3b82f6] hover:bg-[#2563eb] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {authLoading ? 'Signing in...' : 'Sign In'}
-                  </button>
-                </form>
               </div>
             )}
           </div>
@@ -1311,7 +1201,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                 <div className="bg-[#1d202e] rounded-xl divide-y divide-[#282c3f]">
                   {loadingStories ? (
                     <div className="p-8 text-center text-sm text-[#9ea4b8]">
-                      Loading stories from Firestore...
+                      Loading stories...
                     </div>
                   ) : filteredStories.length === 0 ? (
                     <div className="p-8 text-center text-sm text-[#9ea4b8]">
@@ -1463,7 +1353,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                         <code className="text-[#d5d9e6]">chapters</code> /{' '}
                         <code className="text-[#d5d9e6]">parts</code> /{' '}
                         <code className="text-[#d5d9e6]">story</code>). Each entry is validated and
-                        uploaded to Firestore as an individual story with all of its branches.
+                        saved in Firestore as an individual story with all of its branches.
                       </p>
                     </div>
 
@@ -1606,7 +1496,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-white">
                           {importingJson
-                            ? `Uploading stories to Firestore (${importProgress.processed} / ${importProgress.total})...`
+                            ? `Importing stories (${importProgress.processed} / ${importProgress.total})...`
                             : `Finished processing ${importProgress.processed} / ${importProgress.total} stories`}
                         </span>
                         <span className="text-[#b897ee] font-semibold tabular-nums">
@@ -1616,23 +1506,12 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                           %
                         </span>
                       </div>
-                      <div className="w-full h-2 bg-[#1d202e] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#3b82f6] transition-all duration-150"
-                          style={{
-                            width: `${
-                              importProgress.total > 0
-                                ? Math.min(
-                                    100,
-                                    Math.round(
-                                      (importProgress.processed / importProgress.total) * 100
-                                    )
-                                  )
-                                : 0
-                            }%`,
-                          }}
-                        />
-                      </div>
+                      <progress
+                        max={Math.max(1, importProgress.total)}
+                        value={importProgress.processed}
+                        aria-label="Bulk import progress"
+                        className="w-full h-2 rounded-full overflow-hidden bg-[#1d202e] [&::-webkit-progress-bar]:bg-[#1d202e] [&::-webkit-progress-value]:bg-[#3b82f6] [&::-moz-progress-bar]:bg-[#3b82f6]"
+                      />
                       <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#9ea4b8] tabular-nums">
                         <span>
                           Uploaded: <strong className="text-[#8de0b6]">{importProgress.uploaded}</strong>
@@ -1718,9 +1597,8 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                             >
                               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>
-                                Upload {parsedJsonPreview.stories.length}{' '}
-                                {parsedJsonPreview.stories.length === 1 ? 'Story' : 'Stories'} to
-                                Firestore
+                                Import {parsedJsonPreview.stories.length}{' '}
+                                {parsedJsonPreview.stories.length === 1 ? 'Story' : 'Stories'}
                               </span>
                             </button>
                           )}
@@ -1806,10 +1684,10 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                   </button>
                 </form>
 
-                {/* Custom Categories Stored in Firestore */}
+                {/* Custom Categories */}
                 <div className="bg-[#1d202e] rounded-xl p-5">
                   <h2 className="text-sm font-semibold text-white">
-                    Custom Categories in Firestore ({customCategories.length})
+                    Custom Categories ({customCategories.length})
                   </h2>
                   {customCategories.length === 0 ? (
                     <p className="mt-3 text-xs text-[#9ea4b8]">
@@ -1943,8 +1821,8 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                       Site SEO Keywords &amp; Meta Tags
                     </h2>
                     <p className="mt-1 text-xs text-[#9ea4b8]">
-                      Enter your SEO keywords separated by commas. Saving updates Firestore and
-                      applies the keywords live to the site&apos;s{' '}
+                      Enter your SEO keywords separated by commas. Saving updates Firestore settings
+                      and applies the keywords live to the site&apos;s{' '}
                       <code className="text-[#d5d9e6]">&lt;meta name=&quot;keywords&quot;&gt;</code>,{' '}
                       <code className="text-[#d5d9e6]">&lt;title&gt;</code>, and description tags.
                     </p>
@@ -2051,7 +1929,7 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                   </p>
                   <div className="space-y-2 pt-1 text-xs">
                     <div className="flex items-center justify-between gap-3 bg-[#141621] border border-[#262a3d] rounded-lg px-3.5 py-2.5">
-                      <span className="text-[#9ea4b8]">Sitemap</span>
+                      <span className="text-[#9ea4b8]">Sitemap XML</span>
                       <a
                         href="/sitemap.xml"
                         target="_blank"
@@ -2059,6 +1937,17 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                         className="text-[#60a5fa] hover:underline break-all"
                       >
                         {`${DEFAULT_PUBLIC_SITE_URL}/sitemap.xml`}
+                      </a>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 bg-[#141621] border border-[#262a3d] rounded-lg px-3.5 py-2.5">
+                      <span className="text-[#9ea4b8]">Site Map Page</span>
+                      <a
+                        href="/sitemap"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#60a5fa] hover:underline break-all"
+                      >
+                        {`${DEFAULT_PUBLIC_SITE_URL}/sitemap`}
                       </a>
                     </div>
                     <div className="flex items-center justify-between gap-3 bg-[#141621] border border-[#262a3d] rounded-lg px-3.5 py-2.5">
@@ -2078,35 +1967,60 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                       {allStories.filter((s) => s.status === 'published').length} published stories
                       indexed
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const published = allStories
-                          .filter((s) => s.status === 'published')
-                          .map((s) => ({ id: s.id, updatedAt: s.updatedAtMs }));
-                        const entries = buildSitemapEntries({
-                          origin: DEFAULT_PUBLIC_SITE_URL,
-                          stories: published,
-                          categories: allCategories,
-                        });
-                        const xml = buildSitemapXml(entries);
-                        const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-                        const url = URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.href = url;
-                        link.download = 'sitemap.xml';
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        URL.revokeObjectURL(url);
-                        setAdminNotice(
-                          `Downloaded sitemap.xml (${entries.length} URLs including ${published.length} published stories).`
-                        );
-                      }}
-                      className="px-3.5 py-2 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#e6e9f2] rounded-lg transition-colors cursor-pointer"
-                    >
-                      Download sitemap.xml
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const txt = buildRobotsTxt(DEFAULT_PUBLIC_SITE_URL);
+                          const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = 'robots.txt';
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                          URL.revokeObjectURL(url);
+                          setAdminNotice('Downloaded robots.txt.');
+                        }}
+                        className="px-3.5 py-2 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#e6e9f2] rounded-lg transition-colors cursor-pointer"
+                      >
+                        Download robots.txt
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const published = allStories
+                            .filter((s) => s.status === 'published')
+                            .map((s) => ({
+                              id: s.id,
+                              category: s.category,
+                              updatedAt: s.updatedAtMs,
+                            }));
+                          const entries = buildSitemapEntries({
+                            origin: DEFAULT_PUBLIC_SITE_URL,
+                            stories: published,
+                            categories: allCategories,
+                          });
+                          const xml = buildSitemapXml(entries);
+                          const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = 'sitemap.xml';
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                          URL.revokeObjectURL(url);
+                          setAdminNotice(
+                            `Downloaded sitemap.xml (${entries.length} URLs including ${published.length} published stories).`
+                          );
+                        }}
+                        className="px-3.5 py-2 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#e6e9f2] rounded-lg transition-colors cursor-pointer"
+                      >
+                        Download sitemap.xml
+                      </button>
+                    </div>
                   </div>
                 </div>
               </section>

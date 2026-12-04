@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /admin/
 
-Sitemap: https://www.walkathawa.site/sitemap.xml
+Sitemap: https://walkathawa.site/sitemap.xml

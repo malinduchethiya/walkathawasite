@@ -382,42 +382,6 @@ export function validateStoryInput(input: StoryDraftInput): string[] {
   return errors;
 }
 
-export function validateProfileInput(input: {
-  displayName: string;
-  handle: string;
-  bio: string;
-}): string[] {
-  const errors: string[] = [];
-  const displayName = input.displayName.trim();
-  const handle = input.handle.trim();
-  const bio = input.bio.trim();
-
-  if (
-    displayName.length < BLUEPRINT_LIMITS.DISPLAY_NAME_MIN ||
-    displayName.length > BLUEPRINT_LIMITS.DISPLAY_NAME_MAX
-  ) {
-    errors.push(
-      `Display name must be between ${BLUEPRINT_LIMITS.DISPLAY_NAME_MIN} and ${BLUEPRINT_LIMITS.DISPLAY_NAME_MAX} characters.`
-    );
-  }
-
-  if (
-    handle.length < BLUEPRINT_LIMITS.HANDLE_MIN ||
-    handle.length > BLUEPRINT_LIMITS.HANDLE_MAX ||
-    !BLUEPRINT_LIMITS.HANDLE_PATTERN.test(handle)
-  ) {
-    errors.push(
-      `Handle must be ${BLUEPRINT_LIMITS.HANDLE_MIN}-${BLUEPRINT_LIMITS.HANDLE_MAX} characters using only letters, numbers, underscores, or hyphens.`
-    );
-  }
-
-  if (bio.length > BLUEPRINT_LIMITS.BIO_MAX) {
-    errors.push(`Bio cannot exceed ${BLUEPRINT_LIMITS.BIO_MAX} characters.`);
-  }
-
-  return errors;
-}
-
 export function sanitizeHandle(raw: string): string {
   const cleaned = raw
     .toLowerCase()

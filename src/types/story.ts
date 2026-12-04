@@ -65,7 +65,7 @@ export interface Story {
   status: StoryStatus;
   createdAtMs: number;
   updatedAtMs: number;
-  source: 'firebase' | 'starter';
+  source: 'firebase';
 }
 
 export interface StoryChapter {
@@ -88,14 +88,6 @@ export interface StoryComment {
   authorName: string;
   body: string;
   status: 'visible';
-  createdAtMs: number;
-}
-
-export interface UserBookmark {
-  uid: string;
-  storyId: string;
-  storyTitle: string;
-  storyCategory: string;
   createdAtMs: number;
 }
 

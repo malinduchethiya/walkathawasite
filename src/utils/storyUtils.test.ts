@@ -11,11 +11,9 @@ import {
   generateSafeDocId,
   paginateStories,
   sanitizeHandle,
-  validateProfileInput,
   validateStoryInput,
 } from './storyUtils';
 import type { Story } from '../types/story';
-import { STARTER_STORY_BUNDLES } from '../data/starterStories';
 
 test('formatCompactViews formats counts cleanly like the reference grid', () => {
   assert.equal(formatCompactViews(0), '0');
@@ -54,7 +52,7 @@ test('filterAndSortStories filters by category and search query and sorts correc
       status: 'published',
       createdAtMs: 1000,
       updatedAtMs: 1000,
-      source: 'starter',
+      source: 'firebase',
     },
     {
       id: 's2',
@@ -70,7 +68,7 @@ test('filterAndSortStories filters by category and search query and sorts correc
       status: 'published',
       createdAtMs: 3000,
       updatedAtMs: 3000,
-      source: 'starter',
+      source: 'firebase',
     },
     {
       id: 's3',
@@ -86,7 +84,7 @@ test('filterAndSortStories filters by category and search query and sorts correc
       status: 'published',
       createdAtMs: 2000,
       updatedAtMs: 2000,
-      source: 'starter',
+      source: 'firebase',
     },
   ];
 
@@ -144,22 +142,6 @@ test('validateStoryInput enforces firebase-blueprint.json limits', () => {
   assert.deepEqual(validErrors, []);
 });
 
-test('validateProfileInput enforces handle regex and field limits', () => {
-  const bad = validateProfileInput({
-    displayName: '',
-    handle: 'bad handle!',
-    bio: 'x'.repeat(281),
-  });
-  assert.equal(bad.length, 3);
-
-  const good = validateProfileInput({
-    displayName: 'Katha Writer',
-    handle: 'katha_writer-01',
-    bio: 'Writing short fiction and folklore.',
-  });
-  assert.deepEqual(good, []);
-});
-
 test('sanitizeHandle and generateSafeDocId always satisfy Firestore ID regex', () => {
   const handle = sanitizeHandle('Jane Doe @ Story!');
   assert.match(handle, BLUEPRINT_LIMITS.HANDLE_PATTERN);
@@ -192,30 +174,6 @@ test('paginateStories shows 40 stories per gallery page (10 rows x 4 columns)', 
 
   const clamped = paginateStories(items, 99, STORIES_PER_PAGE);
   assert.equal(clamped.currentPage, 2);
-});
-
-test('all 40 starter story bundles strictly satisfy Firestore blueprint and ID rules', () => {
-  assert.equal(STARTER_STORY_BUNDLES.length, 40);
-  const ids = new Set<string>();
-
-  for (const bundle of STARTER_STORY_BUNDLES) {
-    assert.match(bundle.story.id, BLUEPRINT_LIMITS.ID_PATTERN);
-    assert.ok(!ids.has(bundle.story.id), `Duplicate starter story id: ${bundle.story.id}`);
-    ids.add(bundle.story.id);
-
-    const errors = validateStoryInput({
-      title: bundle.story.title,
-      excerpt: bundle.story.excerpt,
-      category: bundle.story.category,
-      status: bundle.story.status,
-      chapters: bundle.chapters.map((c) => ({ title: c.title, content: c.content })),
-    });
-    assert.deepEqual(errors, [], `Validation failed for ${bundle.story.id}: ${errors.join('; ')}`);
-
-    for (const ch of bundle.chapters) {
-      assert.match(ch.id, BLUEPRINT_LIMITS.ID_PATTERN);
-    }
-  }
 });
 
 test('isAdminAccount strictly requires matching email and verified status', async () => {

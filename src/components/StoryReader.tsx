@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
-  Bookmark,
   ChevronLeft,
   ChevronRight,
   Clock,
   Eye,
-  Pencil,
-  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getStarterChapters, getStarterComments } from '../data/starterStories';
 import {
   addStoryComment,
   deleteStoryComment,
@@ -29,22 +25,11 @@ import {
 
 interface StoryReaderProps {
   story: Story;
-  isBookmarked: boolean;
   onBack: () => void;
-  onToggleBookmark: (story: Story) => Promise<void>;
-  onEditStory: (story: Story, chapters: StoryChapter[]) => void;
-  onDeleteStory: (story: Story) => Promise<void>;
 }
 
-export function StoryReader({
-  story,
-  isBookmarked,
-  onBack,
-  onToggleBookmark,
-  onEditStory,
-  onDeleteStory,
-}: StoryReaderProps) {
-  const { user, profile, isAdmin, signInWithGoogle } = useAuth();
+export function StoryReader({ story, onBack }: StoryReaderProps) {
+  const { user, profile, isAdmin, authLoading, signInWithGoogle } = useAuth();
   const [chapters, setChapters] = useState<StoryChapter[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadingChapters, setLoadingChapters] = useState(true);
@@ -52,24 +37,14 @@ export function StoryReader({
   const [commentBody, setCommentBody] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
   const [submittingComment, setSubmittingComment] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const incrementedStoryRef = useRef<string | null>(null);
-
-  const isAuthor = Boolean(
-    user && story.source === 'firebase' && (user.uid === story.authorId || isAdmin)
-  );
 
   useEffect(() => {
     let active = true;
     setLoadingChapters(true);
     setActiveIndex(0);
-
-    if (story.source === 'starter') {
-      setChapters(getStarterChapters(story.id));
-      setComments(getStarterComments(story.id));
-      setLoadingChapters(false);
-      return;
-    }
+    setChapters([]);
+    setComments([]);
 
     const load = async () => {
       try {
@@ -116,7 +91,7 @@ export function StoryReader({
       active = false;
       unsubscribe();
     };
-  }, [story.id, story.source, story.authorId, story.status, user?.uid, user?.emailVerified]);
+  }, [story.id, story.authorId, story.status, user?.uid, user?.emailVerified]);
 
   const currentChapter = chapters[activeIndex] ?? null;
 
@@ -128,24 +103,8 @@ export function StoryReader({
       setCommentError('Write a comment before posting.');
       return;
     }
-    if (!user || !profile) {
-      setCommentError('Sign in to post a comment.');
-      return;
-    }
-    if (story.source !== 'firebase') {
-      setComments((prev) => [
-        {
-          id: `local_${Date.now()}`,
-          storyId: story.id,
-          authorId: user.uid,
-          authorName: profile.displayName,
-          body: trimmed,
-          status: 'visible',
-          createdAtMs: Date.now(),
-        },
-        ...prev,
-      ]);
-      setCommentBody('');
+    if (!user || !user.emailVerified || !profile) {
+      setCommentError('Sign in with Google to post a comment.');
       return;
     }
 
@@ -160,15 +119,6 @@ export function StoryReader({
     }
   };
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      await onDeleteStory(story);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <article className="max-w-3xl mx-auto px-4 sm:px-6 pt-8 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
@@ -180,44 +130,6 @@ export function StoryReader({
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Back to Stories</span>
         </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void onToggleBookmark(story)}
-            aria-pressed={isBookmarked}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-              isBookmarked
-                ? 'bg-[#8d64cc] border-[#8d64cc] text-white'
-                : 'bg-[#1d202e] border-[#2d3248] text-[#d5d9e6] hover:bg-[#25293b]'
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isBookmarked ? 'Saved' : 'Save'}</span>
-          </button>
-
-          {isAuthor && (
-            <>
-              <button
-                type="button"
-                onClick={() => onEditStory(story, chapters)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d202e] border border-[#2d3248] text-[#d5d9e6] hover:bg-[#25293b] transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void handleDelete()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-[#1d202e] border border-[#4a2632] text-[#f28b9c] hover:bg-[#2e1b24] transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{deleting ? 'Deleting...' : 'Delete'}</span>
-              </button>
-            </>
-          )}
-        </div>
       </div>
 
       <header className="bg-[#1d202e] rounded-xl p-6 sm:p-8">
@@ -340,7 +252,7 @@ export function StoryReader({
           Comments ({comments.length})
         </h2>
 
-        {user ? (
+        {user?.emailVerified ? (
           <form onSubmit={(e) => void handleCommentSubmit(e)} className="mt-4">
             <label htmlFor="comment-input" className="sr-only">
               Add a comment
@@ -377,10 +289,11 @@ export function StoryReader({
             <p className="text-xs text-[#a7acbe]">Sign in with Google to leave a comment.</p>
             <button
               type="button"
+              disabled={authLoading}
               onClick={() => void signInWithGoogle()}
-              className="px-3.5 py-1.5 text-xs font-medium bg-[#8d64cc] hover:bg-[#7d54be] text-white rounded-lg transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-medium bg-[#8d64cc] hover:bg-[#7d54be] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50"
             >
-              Sign In
+              {authLoading ? 'Signing in...' : 'Sign in with Google'}
             </button>
           </div>
         )}
@@ -405,8 +318,7 @@ export function StoryReader({
                     {comment.body}
                   </p>
                 </div>
-                {user &&
-                  story.source === 'firebase' &&
+                {user?.emailVerified &&
                   (user.uid === comment.authorId || user.uid === story.authorId || isAdmin) && (
                     <button
                       type="button"

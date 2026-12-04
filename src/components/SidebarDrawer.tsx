@@ -6,7 +6,6 @@ import type { AppView } from './Header';
 interface SidebarDrawerProps {
   open: boolean;
   activeView: AppView;
-  savedCount: number;
   categories: string[];
   selectedCategory: StoryCategory | 'All';
   searchQuery: string;
@@ -21,7 +20,6 @@ interface SidebarDrawerProps {
 export function SidebarDrawer({
   open,
   activeView,
-  savedCount,
   categories,
   selectedCategory,
   searchQuery,
@@ -45,6 +43,7 @@ export function SidebarDrawer({
 
   const navItems: { id: AppView; label: string }[] = [
     { id: 'stories', label: 'Stories' },
+    { id: 'sitemap', label: 'Site Map' },
   ];
 
   const handleNavClick = (view: AppView) => {
