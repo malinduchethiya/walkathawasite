@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { AdminPanel } from './components/AdminPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -32,23 +32,45 @@ import {
   buildStoryPath,
   parseAppRoute,
 } from './utils/seoFiles';
+import {
+  fetchApiCategories,
+  fetchApiPublishedStories,
+  fetchApiSiteSeoSettings,
+  readSsrBootstrapData,
+} from './utils/ssrData';
 
 function WalkathawaApp() {
   const initialRoute = useMemo(
     () => parseAppRoute(window.location.pathname, window.location.search),
     []
   );
+  const ssrBootstrap = useMemo(() => readSsrBootstrapData(), []);
 
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(initialRoute.isAdmin);
   const [activeView, setActiveView] = useState<AppView>(
     initialRoute.isSitemap ? 'sitemap' : initialRoute.storyId ? 'read' : 'stories'
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [stories, setStories] = useState<Story[]>([]);
+  const [stories, setStories] = useState<Story[]>(() =>
+    ssrBootstrap?.story && ssrBootstrap.story.id === initialRoute.storyId
+      ? [ssrBootstrap.story]
+      : []
+  );
   const [customCategories, setCustomCategories] = useState<CategoryRecord[]>([]);
-  const [seoSettings, setSeoSettings] = useState<SiteSeoSettings>(DEFAULT_SEO_SETTINGS);
-  const [storiesLoading, setStoriesLoading] = useState(true);
+  const [seoSettings, setSeoSettings] = useState<SiteSeoSettings>(
+    () => ssrBootstrap?.seoSettings ?? DEFAULT_SEO_SETTINGS
+  );
+  const [storiesLoading, setStoriesLoading] = useState<boolean>(
+    !(ssrBootstrap?.story && ssrBootstrap.story.id === initialRoute.storyId)
+  );
   const [syncError, setSyncError] = useState<string | null>(null);
+
+  const firestoreStoriesDeliveredRef = useRef(false);
+  const apiStoriesDeliveredRef = useRef(false);
+  const apiStoriesSettledRef = useRef(false);
+  const pendingFirestoreErrorRef = useRef<string | null>(null);
+  const firestoreCategoriesDeliveredRef = useRef(false);
+  const firestoreSeoDeliveredRef = useRef(false);
 
   const [selectedCategory, setSelectedCategory] = useState<StoryCategory | 'All'>(
     initialRoute.category ?? 'All'
@@ -92,39 +114,101 @@ function WalkathawaApp() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  // Live subscription to published stories in Firestore
+  // Fast dynamic server API hydration + live Firestore subscription for published stories
   useEffect(() => {
+    const controller = new AbortController();
+
+    void fetchApiPublishedStories(controller.signal).then((apiStories) => {
+      apiStoriesSettledRef.current = true;
+      if (controller.signal.aborted) return;
+      if (apiStories) {
+        apiStoriesDeliveredRef.current = true;
+        if (!firestoreStoriesDeliveredRef.current) {
+          setStories(apiStories);
+        }
+        setStoriesLoading(false);
+        setSyncError(null);
+      } else if (
+        pendingFirestoreErrorRef.current &&
+        !firestoreStoriesDeliveredRef.current &&
+        !(ssrBootstrap?.story && initialRoute.storyId)
+      ) {
+        setStoriesLoading(false);
+        setSyncError(pendingFirestoreErrorRef.current);
+      }
+    });
+
     const unsubscribe = subscribePublishedStories(
       (items) => {
+        firestoreStoriesDeliveredRef.current = true;
         setStories(items);
         setStoriesLoading(false);
         setSyncError(null);
       },
       (err) => {
-        setStoriesLoading(false);
-        setSyncError(err.message);
+        if (apiStoriesDeliveredRef.current || (ssrBootstrap?.story && initialRoute.storyId)) {
+          setStoriesLoading(false);
+          return;
+        }
+        pendingFirestoreErrorRef.current = err.message;
+        if (apiStoriesSettledRef.current) {
+          setStoriesLoading(false);
+          setSyncError(err.message);
+        }
       }
     );
-    return () => unsubscribe();
-  }, []);
 
-  // Live subscription to custom categories in Firestore
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
+  }, [ssrBootstrap, initialRoute.storyId]);
+
+  // Dynamic server API hydration + live subscription to categories
   useEffect(() => {
+    const controller = new AbortController();
+
+    void fetchApiCategories(controller.signal).then((apiCategories) => {
+      if (!controller.signal.aborted && apiCategories && !firestoreCategoriesDeliveredRef.current) {
+        setCustomCategories(apiCategories);
+      }
+    });
+
     const unsubscribe = subscribeCategories(
-      (items) => setCustomCategories(items),
+      (items) => {
+        firestoreCategoriesDeliveredRef.current = true;
+        setCustomCategories(items);
+      },
       () => {
-        // Non-blocking fallback to default categories
+        // Non-blocking fallback to API/default categories
       }
     );
-    return () => unsubscribe();
+
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
   }, []);
 
-  // Live subscription to site SEO settings
+  // Dynamic server API hydration + live subscription to site SEO settings
   useEffect(() => {
+    const controller = new AbortController();
+
+    void fetchApiSiteSeoSettings(controller.signal).then((apiSeo) => {
+      if (!controller.signal.aborted && apiSeo && !firestoreSeoDeliveredRef.current) {
+        setSeoSettings(apiSeo);
+      }
+    });
+
     const unsubscribe = subscribeSiteSeoSettings((settings) => {
+      firestoreSeoDeliveredRef.current = true;
       setSeoSettings(settings);
     });
-    return () => unsubscribe();
+
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
   }, []);
 
   const allCategories = useMemo(
@@ -374,6 +458,9 @@ function WalkathawaApp() {
         {activeView === 'read' && selectedStory && (
           <StoryReader
             story={selectedStory}
+            initialChapters={
+              ssrBootstrap?.story?.id === selectedStory.id ? ssrBootstrap.chapters : undefined
+            }
             onBack={() => handleNavigate('stories')}
           />
         )}

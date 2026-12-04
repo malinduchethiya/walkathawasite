@@ -22,17 +22,25 @@ import {
   formatCompactViews,
   formatRelativeTime,
 } from '../utils/storyUtils';
+import { fetchApiStoryWithChapters } from '../utils/ssrData';
 
 interface StoryReaderProps {
   story: Story;
+  initialChapters?: StoryChapter[];
   onBack: () => void;
 }
 
-export function StoryReader({ story, onBack }: StoryReaderProps) {
+export function StoryReader({ story, initialChapters, onBack }: StoryReaderProps) {
   const { user, profile, isAdmin, authLoading, signInWithGoogle } = useAuth();
-  const [chapters, setChapters] = useState<StoryChapter[]>([]);
+  const hasMatchingInitialChapters =
+    Array.isArray(initialChapters) &&
+    initialChapters.length > 0 &&
+    initialChapters[0]?.storyId === story.id;
+  const [chapters, setChapters] = useState<StoryChapter[]>(
+    () => (hasMatchingInitialChapters ? initialChapters : [])
+  );
   const [activeIndex, setActiveIndex] = useState(0);
-  const [loadingChapters, setLoadingChapters] = useState(true);
+  const [loadingChapters, setLoadingChapters] = useState(!hasMatchingInitialChapters);
   const [comments, setComments] = useState<StoryComment[]>([]);
   const [commentBody, setCommentBody] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -41,9 +49,16 @@ export function StoryReader({ story, onBack }: StoryReaderProps) {
 
   useEffect(() => {
     let active = true;
-    setLoadingChapters(true);
+    const controller = new AbortController();
+    const seededChapters =
+      Array.isArray(initialChapters) &&
+      initialChapters.length > 0 &&
+      initialChapters[0]?.storyId === story.id
+        ? initialChapters
+        : [];
+    setLoadingChapters(seededChapters.length === 0);
     setActiveIndex(0);
-    setChapters([]);
+    setChapters(seededChapters);
     setComments([]);
 
     const load = async () => {
@@ -54,13 +69,19 @@ export function StoryReader({ story, onBack }: StoryReaderProps) {
         );
         if (active) {
           setChapters(list);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        if (active) {
           setLoadingChapters(false);
+          return;
         }
+      } catch {
+        // Fallback to server dynamic API when client Firestore SDK is unavailable
+      }
+
+      const apiResult = await fetchApiStoryWithChapters(story.id, controller.signal);
+      if (active) {
+        if (apiResult?.chapters) {
+          setChapters(apiResult.chapters);
+        }
+        setLoadingChapters(false);
       }
     };
 
@@ -89,9 +110,10 @@ export function StoryReader({ story, onBack }: StoryReaderProps) {
 
     return () => {
       active = false;
+      controller.abort();
       unsubscribe();
     };
-  }, [story.id, story.authorId, story.status, user?.uid, user?.emailVerified]);
+  }, [story.id, story.authorId, story.status, initialChapters, user?.uid, user?.emailVerified]);
 
   const currentChapter = chapters[activeIndex] ?? null;
 
