@@ -1,0 +1,328 @@
+2026-12-04T12:22:45.081Z	Initializing build environment...
+2026-12-04T12:23:30.560Z	Success: Finished initializing build environment
+2026-12-04T12:23:31.306Z	Cloning repository...
+2026-12-04T12:23:32.004Z	Detected the following tools from environment: bun@1.4.4, nodejs@24.22.1
+2026-12-04T12:23:32.006Z	Restoring from dependencies cache
+2026-12-04T12:23:32.009Z	Restoring from build output cache
+2026-12-04T12:23:32.207Z	Installing project dependencies: bun install --frozen-lockfile
+2026-12-04T12:23:32.319Z	bun install v1.4.4 (38afee6c8)
+2026-12-04T12:23:34.528Z	
+2026-12-04T12:23:34.528Z	+ @types/express@4.17.25
+2026-12-04T12:23:34.528Z	+ @types/node@22.20.7
+2026-12-04T12:23:34.528Z	+ @types/react@19.3.3
+2026-12-04T12:23:34.528Z	+ @types/react-dom@19.3.0
+2026-12-04T12:23:34.529Z	+ autoprefixer@10.7.0
+2026-12-04T12:23:34.529Z	+ esbuild@0.25.12
+2026-12-04T12:23:34.529Z	+ tailwindcss@4.3.5
+2026-12-04T12:23:34.529Z	+ tsx@4.23.15
+2026-12-04T12:23:34.529Z	+ typescript@7.0.2
+2026-12-04T12:23:34.529Z	+ @firebase/eslint-plugin-security-rules@0.0.2
+2026-12-04T12:23:34.529Z	+ @tailwindcss/vite@4.3.5
+2026-12-04T12:23:34.529Z	+ @vitejs/plugin-react@6.3.0
+2026-12-04T12:23:34.529Z	+ dotenv@17.4.2
+2026-12-04T12:23:34.529Z	+ eslint@10.15.0
+2026-12-04T12:23:34.529Z	+ express@4.22.3
+2026-12-04T12:23:34.529Z	+ firebase@13.4.0
+2026-12-04T12:23:34.529Z	+ lucide-react@0.546.0
+2026-12-04T12:23:34.529Z	+ react@19.3.1
+2026-12-04T12:23:34.529Z	+ react-dom@19.3.1
+2026-12-04T12:23:34.529Z	+ vite@8.3.8
+2026-12-04T12:23:34.529Z	
+2026-12-04T12:23:34.529Z	336 packages installed [2.23s]
+2026-12-04T12:23:34.529Z	
+2026-12-04T12:23:34.529Z	Blocked 2 postinstalls. Run `bun pm untrusted` for details.
+2026-12-04T12:23:34.620Z	Executing user deploy command: npx wrangler deploy
+2026-12-04T12:23:36.047Z	npm warn exec The following package was not found and will be installed: wrangler@4.171.0
+2026-12-04T12:23:45.430Z	npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+2026-12-04T12:23:50.055Z	
+2026-12-04T12:23:50.055Z	 ⛅️ wrangler 4.171.0
+2026-12-04T12:23:50.055Z	────────────────────
+2026-12-04T12:23:50.187Z	
+2026-12-04T12:23:50.189Z	Detected Project Settings:
+2026-12-04T12:23:50.189Z	 - Worker Name: walkathawasite
+2026-12-04T12:23:50.189Z	 - Framework: Vite
+2026-12-04T12:23:50.190Z	 - Build Command: bun run build
+2026-12-04T12:23:50.190Z	 - Output Directory: dist
+2026-12-04T12:23:50.190Z	
+2026-12-04T12:23:50.190Z	? Do you want to modify these settings?
+2026-12-04T12:23:50.190Z	🤖 Using fallback value in non-interactive context: no
+2026-12-04T12:23:50.219Z	
+2026-12-04T12:23:50.226Z	📦 Install packages:
+2026-12-04T12:23:50.227Z	 - wrangler (devDependency)
+2026-12-04T12:23:50.227Z	 - @cloudflare/vite-plugin (devDependency)
+2026-12-04T12:23:50.227Z	
+2026-12-04T12:23:50.227Z	📝 Update package.json scripts:
+2026-12-04T12:23:50.228Z	 - "deploy": "bun run build && wrangler deploy"
+2026-12-04T12:23:50.228Z	 - "preview": "bun run build && wrangler dev"
+2026-12-04T12:23:50.228Z	
+2026-12-04T12:23:50.228Z	📄 Create wrangler.jsonc:
+2026-12-04T12:23:50.228Z	  {
+2026-12-04T12:23:50.228Z	    "$schema": "node_modules/wrangler/config-schema.json",
+2026-12-04T12:23:50.228Z	    "name": "walkathawasite",
+2026-12-04T12:23:50.228Z	    "compatibility_date": "2026-12-01",
+2026-12-04T12:23:50.228Z	    "observability": {
+2026-12-04T12:23:50.228Z	      "enabled": true
+2026-12-04T12:23:50.228Z	    },
+2026-12-04T12:23:50.228Z	    "assets": {
+2026-12-04T12:23:50.228Z	      "not_found_handling": "single-page-application"
+2026-12-04T12:23:50.228Z	    }
+2026-12-04T12:23:50.228Z	  }
+2026-12-04T12:23:50.228Z	
+2026-12-04T12:23:50.238Z	🛠️  Configuring project for Vite
+2026-12-04T12:23:50.239Z	
+2026-12-04T12:23:50.239Z	? Proceed with setup?
+2026-12-04T12:23:50.239Z	🤖 Using fallback value in non-interactive context: yes
+2026-12-04T12:23:53.186Z	├ Adding Wrangler files to the .gitignore file
+2026-12-04T12:23:53.187Z	│ updated .gitignore file
+2026-12-04T12:23:53.187Z	│
+2026-12-04T12:23:53.187Z	[build] Running: bun run build
+2026-12-04T12:23:53.246Z	[build] $ tsx scripts/update-sitemap.ts && vite build
+2026-12-04T12:23:53.247Z	[build] 
+2026-12-04T12:23:53.531Z	[build] Updated public/sitemap.xml (10 total URLs: 1 homepage, 0 stories, 8 categories).
+2026-12-04T12:23:53.532Z	[build] 
+2026-12-04T12:23:54.973Z	[build] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+2026-12-04T12:23:54.974Z	[build]   - `__dirname` (vite.config.ts:24:40). Use `import.meta.dirname` instead
+2026-12-04T12:23:54.975Z	[build] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+2026-12-04T12:23:54.975Z	[build] 
+2026-12-04T12:23:55.076Z	[build] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+2026-12-04T12:23:55.077Z	[build]   - `__dirname` (vite.config.ts:24:40). Use `import.meta.dirname` instead
+2026-12-04T12:23:55.077Z	[build] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+2026-12-04T12:23:55.077Z	[build] 
+2026-12-04T12:23:55.085Z	[build] vite v8.3.8 building client environment for production...
+2026-12-04T12:23:55.086Z	[build] 
+2026-12-04T12:23:55.099Z	[build] transforming...
+2026-12-04T12:23:55.100Z	[build] 
+2026-12-04T12:23:55.416Z	[build] ✓ 1673 modules transformed.
+2026-12-04T12:23:55.418Z	[build] 
+2026-12-04T12:23:55.426Z	[build] ✗ Build failed in 339ms
+2026-12-04T12:23:55.428Z	[build] 
+2026-12-04T12:23:55.428Z	[build] error during build:
+2026-12-04T12:23:55.428Z	[build] Build failed with 2 errors:
+2026-12-04T12:23:55.428Z	[build] 
+2026-12-04T12:23:55.428Z	[build] [UNRESOLVED_IMPORT] Could not resolve '../firebase/config' in src/context/AuthContext.tsx
+2026-12-04T12:23:55.428Z	[build]    ╭─[ src/context/AuthContext.tsx:3:38 ]
+2026-12-04T12:23:55.428Z	[build]    │
+2026-12-04T12:23:55.428Z	[build]  3 │ import { auth, googleProvider } from "../firebase/config";
+2026-12-04T12:23:55.428Z	[build]    │                                      ──────────┬─────────  
+2026-12-04T12:23:55.428Z	[build]    │                                                ╰─────────── Module not found.
+2026-12-04T12:23:55.428Z	[build]    │ 
+2026-12-04T12:23:55.428Z	[build]    │ Help: 'src/context/AuthContext.tsx' is imported by the following path:
+2026-12-04T12:23:55.428Z	[build]    │         - src/context/AuthContext.tsx
+2026-12-04T12:23:55.428Z	[build]    │         - src/App.tsx
+2026-12-04T12:23:55.428Z	[build]    │         - src/main.tsx
+2026-12-04T12:23:55.428Z	[build]    │         - index.html
+2026-12-04T12:23:55.428Z	[build] ───╯
+2026-12-04T12:23:55.428Z	[build] 
+2026-12-04T12:23:55.428Z	[build] [UNRESOLVED_IMPORT] Could not resolve './config' in src/firebase/repository.ts
+2026-12-04T12:23:55.428Z	[build]    ╭─[ src/firebase/repository.ts:2:57 ]
+2026-12-04T12:23:55.428Z	[build]    │
+2026-12-04T12:23:55.428Z	[build]  2 │ import { db, handleFirestoreError, OperationType } from "./config";
+2026-12-04T12:23:55.428Z	[build]    │                                                         ─────┬────  
+2026-12-04T12:23:55.428Z	[build]    │                                                              ╰────── Module not found.
+2026-12-04T12:23:55.428Z	[build]    │ 
+2026-12-04T12:23:55.433Z	[build]    │ Help: 'src/firebase/repository.ts' is imported by the following path:
+2026-12-04T12:23:55.433Z	[build]    │         - src/firebase/repository.ts
+2026-12-04T12:23:55.433Z	[build]    │         - src/App.tsx
+2026-12-04T12:23:55.433Z	[build]    │         - src/main.tsx
+2026-12-04T12:23:55.433Z	[build]    │         - index.html
+2026-12-04T12:23:55.433Z	[build] ───╯
+2026-12-04T12:23:55.433Z	[build] 
+2026-12-04T12:23:55.433Z	[build]     at aggregateBindingErrorsIntoJsError (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:50:18)
+2026-12-04T12:23:55.433Z	[build]     at unwrapBindingResult (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:20:128)
+2026-12-04T12:23:55.433Z	[build]     at #build (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/rolldown-AohEFLrh.mjs:146:34)
+2026-12-04T12:23:55.434Z	[build]     at async buildEnvironment (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:34787:66)
+2026-12-04T12:23:55.434Z	[build]     at async Object.build (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:35208:19)
+2026-12-04T12:23:55.434Z	[build]     at async buildApp (file:///opt/buildhome/repo/node_modules/@cloudflare/vite-plugin/dist/index.mjs:56959:4)
+2026-12-04T12:23:55.434Z	[build]     at async Object.buildApp (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:35200:6)
+2026-12-04T12:23:55.434Z	[build]     at async CAC.<anonymous> (file:///opt/buildhome/repo/node_modules/vite/dist/node/cli.js:789:3) {
+2026-12-04T12:23:55.435Z	[build]   errors: [Getter/Setter]
+2026-12-04T12:23:55.435Z	[build] }
+2026-12-04T12:23:55.435Z	[build] 
+2026-12-04T12:23:55.527Z	[build] error: script "build" exited with code 1
+2026-12-04T12:23:55.528Z	[build] 
+2026-12-04T12:23:55.599Z	✘ [ERROR] k [Error]: Process exited with non-zero status (1)
+2026-12-04T12:23:55.600Z	
+2026-12-04T12:23:55.600Z	      at I$2._waitForOutput (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:55974:93)
+2026-12-04T12:23:55.600Z	      at async runCommand (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:79092:24)
+2026-12-04T12:23:55.600Z	      at async Object.runCommand (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:164973:4)
+2026-12-04T12:23:55.600Z	      at async runAutoConfig (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:164429:32)
+2026-12-04T12:23:55.600Z	      at async runAutoConfigLogic (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:164918:19)
+2026-12-04T12:23:55.600Z	      at async maybeRunAutoConfig (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:165034:15)
+2026-12-04T12:23:55.600Z	      at async runDeployCommandHandler (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:165234:27)
+2026-12-04T12:23:55.600Z	      at async Object.handler (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:165412:4)
+2026-12-04T12:23:55.600Z	      at async /opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:120127:21
+2026-12-04T12:23:55.600Z	      at async Object.handler (/opt/buildhome/.npm/_npx/32026684e21afda6/node_modules/wrangler/wrangler-dist/cli.js:120083:4) {
+2026-12-04T12:23:55.600Z	    result: I {
+2026-12-04T12:23:55.600Z	      _process: ChildProcess {
+2026-12-04T12:23:55.600Z	        _events: [Object: null prototype] {},
+2026-12-04T12:23:55.600Z	        _eventsCount: 0,
+2026-12-04T12:23:55.600Z	        _maxListeners: undefined,
+2026-12-04T12:23:55.600Z	        _closesNeeded: 3,
+2026-12-04T12:23:55.600Z	        _closesGot: 3,
+2026-12-04T12:23:55.600Z	        connected: false,
+2026-12-04T12:23:55.600Z	        signalCode: null,
+2026-12-04T12:23:55.600Z	        exitCode: 1,
+2026-12-04T12:23:55.600Z	        killed: false,
+2026-12-04T12:23:55.600Z	        spawnfile: '/bin/sh',
+2026-12-04T12:23:55.600Z	        _handle: null,
+2026-12-04T12:23:55.600Z	        spawnargs: [Array],
+2026-12-04T12:23:55.600Z	        pid: 656,
+2026-12-04T12:23:55.600Z	        stdin: [Socket],
+2026-12-04T12:23:55.600Z	        stdout: [Socket],
+2026-12-04T12:23:55.600Z	        stderr: [Socket],
+2026-12-04T12:23:55.601Z	        stdio: [Array],
+2026-12-04T12:23:55.601Z	        Symbol(shapeMode): false,
+2026-12-04T12:23:55.601Z	        Symbol(kCapture): false
+2026-12-04T12:23:55.601Z	      },
+2026-12-04T12:23:55.601Z	      _aborted: false,
+2026-12-04T12:23:55.601Z	      _options: {
+2026-12-04T12:23:55.601Z	        timeout: undefined,
+2026-12-04T12:23:55.601Z	        persist: false,
+2026-12-04T12:23:55.601Z	        nodeOptions: [Object],
+2026-12-04T12:23:55.601Z	        throwOnError: true,
+2026-12-04T12:23:55.601Z	        nodePath: false
+2026-12-04T12:23:55.601Z	      },
+2026-12-04T12:23:55.601Z	      _command: 'bun run build',
+2026-12-04T12:23:55.601Z	      _args: [],
+2026-12-04T12:23:55.601Z	      _resolveClose: [Function (anonymous)],
+2026-12-04T12:23:55.601Z	      _processClosed: Promise { undefined },
+2026-12-04T12:23:55.601Z	      _thrownError: undefined,
+2026-12-04T12:23:55.601Z	      _streamOut: Socket {
+2026-12-04T12:23:55.601Z	        connecting: false,
+2026-12-04T12:23:55.601Z	        _hadError: false,
+2026-12-04T12:23:55.601Z	        _parent: null,
+2026-12-04T12:23:55.601Z	        _host: null,
+2026-12-04T12:23:55.601Z	        _closeAfterHandlingError: false,
+2026-12-04T12:23:55.605Z	        _events: [Object],
+2026-12-04T12:23:55.605Z	        _readableState: [ReadableState],
+2026-12-04T12:23:55.605Z	        _writableState: [WritableState],
+2026-12-04T12:23:55.605Z	        allowHalfOpen: false,
+2026-12-04T12:23:55.606Z	        _maxListeners: undefined,
+2026-12-04T12:23:55.607Z	        _eventsCount: 5,
+2026-12-04T12:23:55.607Z	        _sockname: null,
+2026-12-04T12:23:55.607Z	        _pendingData: null,
+2026-12-04T12:23:55.607Z	        _pendingEncoding: '',
+2026-12-04T12:23:55.607Z	        server: null,
+2026-12-04T12:23:55.607Z	        _server: null,
+2026-12-04T12:23:55.607Z	        write: [Function: writeAfterFIN],
+2026-12-04T12:23:55.607Z	        Symbol(async_id_symbol): 4005,
+2026-12-04T12:23:55.607Z	        Symbol(kHandle): null,
+2026-12-04T12:23:55.609Z	        Symbol(lastWriteQueueSize): 0,
+2026-12-04T12:23:55.609Z	        Symbol(timeout): null,
+2026-12-04T12:23:55.609Z	        Symbol(kBuffer): null,
+2026-12-04T12:23:55.609Z	        Symbol(kBufferCb): null,
+2026-12-04T12:23:55.609Z	        Symbol(kBufferGen): null,
+2026-12-04T12:23:55.609Z	        Symbol(shapeMode): true,
+2026-12-04T12:23:55.610Z	        Symbol(kCapture): false,
+2026-12-04T12:23:55.610Z	        Symbol(kSetNoDelay): false,
+2026-12-04T12:23:55.610Z	        Symbol(kSetKeepAlive): false,
+2026-12-04T12:23:55.610Z	        Symbol(kSetKeepAliveInitialDelay): 0,
+2026-12-04T12:23:55.610Z	        Symbol(kSetTOS): undefined,
+2026-12-04T12:23:55.610Z	        Symbol(kBytesRead): 205,
+2026-12-04T12:23:55.610Z	        Symbol(kBytesWritten): 0
+2026-12-04T12:23:55.610Z	      },
+2026-12-04T12:23:55.610Z	      _streamErr: Socket {
+2026-12-04T12:23:55.610Z	        connecting: false,
+2026-12-04T12:23:55.610Z	        _hadError: false,
+2026-12-04T12:23:55.610Z	        _parent: null,
+2026-12-04T12:23:55.610Z	        _host: null,
+2026-12-04T12:23:55.610Z	        _closeAfterHandlingError: false,
+2026-12-04T12:23:55.610Z	        _events: [Object],
+2026-12-04T12:23:55.610Z	        _readableState: [ReadableState],
+2026-12-04T12:23:55.610Z	        _writableState: [WritableState],
+2026-12-04T12:23:55.610Z	        allowHalfOpen: false,
+2026-12-04T12:23:55.610Z	        _maxListeners: undefined,
+2026-12-04T12:23:55.610Z	        _eventsCount: 5,
+2026-12-04T12:23:55.610Z	        _sockname: null,
+2026-12-04T12:23:55.610Z	        _pendingData: null,
+2026-12-04T12:23:55.610Z	        _pendingEncoding: '',
+2026-12-04T12:23:55.610Z	        server: null,
+2026-12-04T12:23:55.610Z	        _server: null,
+2026-12-04T12:23:55.610Z	        write: [Function: writeAfterFIN],
+2026-12-04T12:23:55.610Z	        Symbol(async_id_symbol): 4006,
+2026-12-04T12:23:55.610Z	        Symbol(kHandle): null,
+2026-12-04T12:23:55.610Z	        Symbol(lastWriteQueueSize): 0,
+2026-12-04T12:23:55.610Z	        Symbol(timeout): null,
+2026-12-04T12:23:55.610Z	        Symbol(kBuffer): null,
+2026-12-04T12:23:55.611Z	        Symbol(kBufferCb): null,
+2026-12-04T12:23:55.611Z	        Symbol(kBufferGen): null,
+2026-12-04T12:23:55.611Z	        Symbol(shapeMode): true,
+2026-12-04T12:23:55.611Z	        Symbol(kCapture): false,
+2026-12-04T12:23:55.611Z	        Symbol(kSetNoDelay): false,
+2026-12-04T12:23:55.611Z	        Symbol(kSetKeepAlive): false,
+2026-12-04T12:23:55.611Z	        Symbol(kSetKeepAliveInitialDelay): 0,
+2026-12-04T12:23:55.611Z	        Symbol(kSetTOS): undefined,
+2026-12-04T12:23:55.611Z	        Symbol(kBytesRead): 4958,
+2026-12-04T12:23:55.611Z	        Symbol(kBytesWritten): 0
+2026-12-04T12:23:55.611Z	      },
+2026-12-04T12:23:55.611Z	      _onError: [Function: _onError],
+2026-12-04T12:23:55.611Z	      _onClose: [Function: _onClose]
+2026-12-04T12:23:55.611Z	    },
+2026-12-04T12:23:55.611Z	    output: {
+2026-12-04T12:23:55.611Z	      stderr: '$ tsx scripts/update-sitemap.ts && vite build\n' +
+2026-12-04T12:23:55.612Z	        "\x1B[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n" +
+2026-12-04T12:23:55.612Z	        '  - `__dirname` (vite.config.ts:24:40). Use `import.meta.dirname` instead\n' +
+2026-12-04T12:23:55.612Z	        'Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\x1B[39m\n' +
+2026-12-04T12:23:55.612Z	        "\x1B[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n" +
+2026-12-04T12:23:55.612Z	        '  - `__dirname` (vite.config.ts:24:40). Use `import.meta.dirname` instead\n' +
+2026-12-04T12:23:55.612Z	        'Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\x1B[39m\n' +
+2026-12-04T12:23:55.612Z	        '\x1B[31m✗\x1B[39m Build failed in 339ms\n' +
+2026-12-04T12:23:55.612Z	        '\x1B[31merror during build:\n' +
+2026-12-04T12:23:55.612Z	        '\x1B[31mBuild failed with 2 errors:\n' +
+2026-12-04T12:23:55.612Z	        '\n' +
+2026-12-04T12:23:55.612Z	        "\x1B[31m[UNRESOLVED_IMPORT] \x1B[0mCould not resolve '../firebase/config' in src/context/AuthContext.tsx\n" +
+2026-12-04T12:23:55.612Z	        '   \x1B[38;5;246m╭\x1B[0m\x1B[38;5;246m─\x1B[0m\x1B[38;5;246m[\x1B[0m src/context/AuthContext.tsx:3:38 \x1B[38;5;246m]\x1B[0m\n' +
+2026-12-04T12:23:55.612Z	        '   \x1B[38;5;246m│\x1B[0m\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;246m3 │\x1B[0m \x1B[38;5;249mi\x1B[0m\x1B[38;5;249mm\x1B[0m\x1B[38;5;249mp\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mt\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249m{\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249ma\x1B[0m\x1B[38;5;249mu\x1B[0m\x1B[38;5;249mt\x1B[0m\x1B[38;5;249mh\x1B[0m\x1B[38;5;249m,\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249mg\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mg\x1B[0m\x1B[38;5;249ml\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249mP\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mv\x1B[0m\x1B[38;5;249mi\x1B[0m\x1B[38;5;249md\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249m}\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249mf\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mm\x1B[0m\x1B[38;5;249m \x1B[0m"../firebase/config"\x1B[38;5;249m;\x1B[0m\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m                                      ──────────┬─────────  \n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m                                                ╰─────────── Module not found.\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m \n' +
+2026-12-04T12:23:55.612Z	        " \x1B[38;5;240m  │\x1B[0m \x1B[38;5;115mHelp\x1B[0m: 'src/context/AuthContext.tsx' is imported by the following path:\n" +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/context/AuthContext.tsx\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/App.tsx\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/main.tsx\n' +
+2026-12-04T12:23:55.612Z	        ' \x1B[38;5;240m  │\x1B[0m         - index.html\n' +
+2026-12-04T12:23:55.612Z	        '\x1B[38;5;246m───╯\x1B[0m\n' +
+2026-12-04T12:23:55.612Z	        '\n' +
+2026-12-04T12:23:55.612Z	        "\x1B[31m[UNRESOLVED_IMPORT] \x1B[0mCould not resolve './config' in src/firebase/repository.ts\n" +
+2026-12-04T12:23:55.612Z	        '   \x1B[38;5;246m╭\x1B[0m\x1B[38;5;246m─\x1B[0m\x1B[38;5;246m[\x1B[0m src/firebase/repository.ts:2:57 \x1B[38;5;246m]\x1B[0m\n' +
+2026-12-04T12:23:55.612Z	        '   \x1B[38;5;246m│\x1B[0m\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;246m2 │\x1B[0m \x1B[38;5;249mi\x1B[0m\x1B[38;5;249mm\x1B[0m\x1B[38;5;249mp\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mt\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249m{\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249md\x1B[0m\x1B[38;5;249mb\x1B[0m\x1B[38;5;249m,\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249mh\x1B[0m\x1B[38;5;249ma\x1B[0m\x1B[38;5;249mn\x1B[0m\x1B[38;5;249md\x1B[0m\x1B[38;5;249ml\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249mF\x1B[0m\x1B[38;5;249mi\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249ms\x1B[0m\x1B[38;5;249mt\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249mE\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249m,\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249mO\x1B[0m\x1B[38;5;249mp\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249ma\x1B[0m\x1B[38;5;249mt\x1B[0m\x1B[38;5;249mi\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mn\x1B[0m\x1B[38;5;249mT\x1B[0m\x1B[38;5;249my\x1B[0m\x1B[38;5;249mp\x1B[0m\x1B[38;5;249me\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249m}\x1B[0m\x1B[38;5;249m \x1B[0m\x1B[38;5;249mf\x1B[0m\x1B[38;5;249mr\x1B[0m\x1B[38;5;249mo\x1B[0m\x1B[38;5;249mm\x1B[0m\x1B[38;5;249m \x1B[0m"./config"\x1B[38;5;249m;\x1B[0m\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m                                                         ─────┬────  \n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m                                                              ╰────── Module not found.\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m \n' +
+2026-12-04T12:23:55.613Z	        " \x1B[38;5;240m  │\x1B[0m \x1B[38;5;115mHelp\x1B[0m: 'src/firebase/repository.ts' is imported by the following path:\n" +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/firebase/repository.ts\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/App.tsx\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m         - src/main.tsx\n' +
+2026-12-04T12:23:55.613Z	        ' \x1B[38;5;240m  │\x1B[0m         - index.html\n' +
+2026-12-04T12:23:55.613Z	        '\x1B[38;5;246m───╯\x1B[0m\n' +
+2026-12-04T12:23:55.613Z	        '\x1B[31m\n' +
+2026-12-04T12:23:55.613Z	        '    at aggregateBindingErrorsIntoJsError (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:50:18)\n' +
+2026-12-04T12:23:55.613Z	        '    at unwrapBindingResult (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/error-CLo6EJKG.mjs:20:128)\n' +
+2026-12-04T12:23:55.613Z	        '    at #build (file:///opt/buildhome/repo/node_modules/rolldown/dist/shared/rolldown-AohEFLrh.mjs:146:34)\n' +
+2026-12-04T12:23:55.613Z	        '    at async buildEnvironment (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:34787:66)\n' +
+2026-12-04T12:23:55.613Z	        '    at async Object.build (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:35208:19)\n' +
+2026-12-04T12:23:55.613Z	        '    at async buildApp (file:///opt/buildhome/repo/node_modules/@cloudflare/vite-plugin/dist/index.mjs:56959:4)\n' +
+2026-12-04T12:23:55.613Z	        '    at async Object.buildApp (file:///opt/buildhome/repo/node_modules/vite/dist/node/chunks/node.js:35200:6)\n' +
+2026-12-04T12:23:55.613Z	        '    at async CAC.<anonymous> (file:///opt/buildhome/repo/node_modules/vite/dist/node/cli.js:789:3) {\n' +
+2026-12-04T12:23:55.613Z	        '  errors: [Getter/Setter]\n' +
+2026-12-04T12:23:55.613Z	        '}\x1B[39m\n' +
+2026-12-04T12:23:55.613Z	        'error: script "build" exited with code 1\n',
+2026-12-04T12:23:55.613Z	      stdout: 'Updated public/sitemap.xml (10 total URLs: 1 homepage, 0 stories, 8 categories).\n' +
+2026-12-04T12:23:55.613Z	        '\x1B[36mvite v8.3.8 \x1B[32mbuilding client environment for production...\x1B[36m\x1B[39m\n' +
+2026-12-04T12:23:55.613Z	        'transforming...\n' +
+2026-12-04T12:23:55.613Z	        '✓ 1673 modules transformed.\n',
+2026-12-04T12:23:55.613Z	      exitCode: 1
+2026-12-04T12:23:55.613Z	    }
+2026-12-04T12:23:55.613Z	  }
+2026-12-04T12:23:55.613Z	
+2026-12-04T12:23:55.613Z	
+2026-12-04T12:23:55.618Z	
+2026-12-04T12:23:55.618Z	Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+2026-12-04T12:23:55.620Z	
+2026-12-04T12:23:55.623Z	✘ [ERROR] Running custom build `bun run build` failed. There are likely more logs from your build command above.
+2026-12-04T12:23:55.623Z	
+2026-12-04T12:23:55.623Z	
+2026-12-04T12:23:55.646Z	🪵  Logs were written to "/opt/buildhome/.config/.wrangler/logs/wrangler-2026-12-04_12-23-49_947.log"
+2026-12-04T12:23:55.704Z	Failed: error occurred while running deploy command

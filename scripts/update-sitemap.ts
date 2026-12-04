@@ -25,9 +25,14 @@ function loadFirebaseConfig(): FirestoreAppletConfig {
       return JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirestoreAppletConfig;
     }
   } catch {
-    // Fallback to empty config
+    // Fallback to environment variables
   }
-  return {};
+  return {
+    projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID,
+    apiKey: process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY,
+    firestoreDatabaseId:
+      process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || process.env.FIREBASE_FIRESTORE_DATABASE_ID,
+  };
 }
 
 async function main() {
@@ -35,13 +40,22 @@ async function main() {
   const firebaseConfig = loadFirebaseConfig();
   const liveData = await fetchSitemapDataFromFirestore(firebaseConfig, 5000);
 
+  const sitemapOutPath = path.join(rootDir, 'public', 'sitemap.xml');
+  const robotsOutPath = path.join(rootDir, 'public', 'robots.txt');
+
+  if (!liveData && fs.existsSync(sitemapOutPath)) {
+    if (!fs.existsSync(robotsOutPath)) {
+      fs.writeFileSync(robotsOutPath, buildRobotsTxt(origin), 'utf8');
+    }
+    console.log('Skipped overwriting public/sitemap.xml (Firestore config unavailable).');
+    return;
+  }
+
   const stories = liveData?.stories ?? [];
   const categories = liveData?.categories ?? [...DEFAULT_SITEMAP_CATEGORIES];
   const entries = buildSitemapEntries({ origin, stories, categories });
   const xml = buildSitemapXml(entries);
 
-  const sitemapOutPath = path.join(rootDir, 'public', 'sitemap.xml');
-  const robotsOutPath = path.join(rootDir, 'public', 'robots.txt');
   fs.writeFileSync(sitemapOutPath, xml, 'utf8');
   fs.writeFileSync(robotsOutPath, buildRobotsTxt(origin), 'utf8');
 
