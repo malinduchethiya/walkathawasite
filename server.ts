@@ -21,6 +21,7 @@ import {
   normalizeOrigin,
   parseAppRoute,
 } from './src/utils/seoFiles.ts';
+import { PUBLIC_FIREBASE_CONFIG } from './src/firebase/publicConfig.ts';
 import { renderDynamicHtml } from './src/utils/ssrHtml.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -37,14 +38,23 @@ function loadFirebaseConfig(): FirestoreAppletConfig {
       return JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirestoreAppletConfig;
     }
   } catch {
-    // Fallback to environment variables if file is unreadable
+    // Fallback to environment variables or public config if file is unreadable
   }
-  return {
-    projectId: process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID,
-    apiKey: process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY,
-    firestoreDatabaseId:
-      process.env.FIREBASE_FIRESTORE_DATABASE_ID || process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
-  };
+  const envProjectId =
+    process.env.FIREBASE_PROJECT_ID?.trim() || process.env.VITE_FIREBASE_PROJECT_ID?.trim();
+  const envApiKey =
+    process.env.FIREBASE_API_KEY?.trim() || process.env.VITE_FIREBASE_API_KEY?.trim();
+  if (envProjectId && envApiKey) {
+    return {
+      projectId: envProjectId,
+      apiKey: envApiKey,
+      firestoreDatabaseId:
+        process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId,
+    };
+  }
+  return PUBLIC_FIREBASE_CONFIG;
 }
 
 function isAssetFileRequest(reqPath: string): boolean {

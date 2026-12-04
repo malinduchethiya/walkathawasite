@@ -12,6 +12,14 @@ export function readSsrBootstrapData(): SsrBootstrapData | null {
   }
 }
 
+async function parseJsonResponse<T>(res: Response): Promise<T | null> {
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
+    return null;
+  }
+  return (await res.json()) as T;
+}
+
 export async function fetchApiPublishedStories(signal?: AbortSignal): Promise<Story[] | null> {
   try {
     const res = await fetch('/api/stories', {
@@ -19,9 +27,8 @@ export async function fetchApiPublishedStories(signal?: AbortSignal): Promise<St
       cache: 'no-store',
       signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { stories?: Story[] };
-    return Array.isArray(data.stories) ? data.stories : null;
+    const data = await parseJsonResponse<{ stories?: Story[] }>(res);
+    return Array.isArray(data?.stories) ? data.stories : null;
   } catch {
     return null;
   }
@@ -34,9 +41,8 @@ export async function fetchApiCategories(signal?: AbortSignal): Promise<Category
       cache: 'no-store',
       signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { categories?: CategoryRecord[] };
-    return Array.isArray(data.categories) ? data.categories : null;
+    const data = await parseJsonResponse<{ categories?: CategoryRecord[] }>(res);
+    return Array.isArray(data?.categories) ? data.categories : null;
   } catch {
     return null;
   }
@@ -51,9 +57,8 @@ export async function fetchApiSiteSeoSettings(
       cache: 'no-store',
       signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { seo?: SiteSeoSettings };
-    return data.seo ?? null;
+    const data = await parseJsonResponse<{ seo?: SiteSeoSettings }>(res);
+    return data?.seo ?? null;
   } catch {
     return null;
   }
@@ -69,9 +74,8 @@ export async function fetchApiStoryWithChapters(
       cache: 'no-store',
       signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { story?: Story; chapters?: StoryChapter[] };
-    if (!data.story) return null;
+    const data = await parseJsonResponse<{ story?: Story; chapters?: StoryChapter[] }>(res);
+    if (!data?.story) return null;
     return {
       story: data.story,
       chapters: Array.isArray(data.chapters) ? data.chapters : [],

@@ -1,6 +1,7 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
+import { PUBLIC_FIREBASE_CONFIG } from './publicConfig';
 
 interface FirebaseAppletConfig extends FirebaseOptions {
   firestoreDatabaseId?: string;
@@ -27,22 +28,32 @@ const hasEmbeddedConfig = Boolean(
   embeddedConfig?.projectId?.trim() && embeddedConfig?.apiKey?.trim()
 );
 
+const hasEnvConfig = Boolean(
+  envConfig.projectId?.trim() && envConfig.apiKey?.trim()
+);
+
 const firebaseConfig: FirebaseAppletConfig = hasEmbeddedConfig
   ? embeddedConfig!
-  : {
-      ...(envConfig.apiKey?.trim() ? { apiKey: envConfig.apiKey.trim() } : {}),
-      ...(envConfig.authDomain?.trim() ? { authDomain: envConfig.authDomain.trim() } : {}),
-      ...(envConfig.projectId?.trim() ? { projectId: envConfig.projectId.trim() } : {}),
-      ...(envConfig.storageBucket?.trim() ? { storageBucket: envConfig.storageBucket.trim() } : {}),
-      ...(envConfig.messagingSenderId?.trim()
-        ? { messagingSenderId: envConfig.messagingSenderId.trim() }
-        : {}),
-      ...(envConfig.appId?.trim() ? { appId: envConfig.appId.trim() } : {}),
-      ...(envConfig.measurementId?.trim() ? { measurementId: envConfig.measurementId.trim() } : {}),
-      ...(envConfig.firestoreDatabaseId?.trim()
-        ? { firestoreDatabaseId: envConfig.firestoreDatabaseId.trim() }
-        : {}),
-    };
+  : hasEnvConfig
+    ? {
+        apiKey: envConfig.apiKey!.trim(),
+        projectId: envConfig.projectId!.trim(),
+        ...(envConfig.authDomain?.trim() ? { authDomain: envConfig.authDomain.trim() } : {}),
+        ...(envConfig.storageBucket?.trim()
+          ? { storageBucket: envConfig.storageBucket.trim() }
+          : {}),
+        ...(envConfig.messagingSenderId?.trim()
+          ? { messagingSenderId: envConfig.messagingSenderId.trim() }
+          : {}),
+        ...(envConfig.appId?.trim() ? { appId: envConfig.appId.trim() } : {}),
+        ...(envConfig.measurementId?.trim()
+          ? { measurementId: envConfig.measurementId.trim() }
+          : {}),
+        ...(envConfig.firestoreDatabaseId?.trim()
+          ? { firestoreDatabaseId: envConfig.firestoreDatabaseId.trim() }
+          : {}),
+      }
+    : PUBLIC_FIREBASE_CONFIG;
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.projectId?.trim() && firebaseConfig.apiKey?.trim()

@@ -173,3 +173,54 @@ test('Firestore REST document mappers safely decode story, chapter, category, an
   assert.equal(seo.siteTitle, 'Custom Title');
   assert.equal(seo.metaDescription, 'Custom Desc');
 });
+
+test('Cloudflare Worker falls back to PUBLIC_FIREBASE_CONFIG with zero env vars and handles /api/health, /robots.txt, and /admin SSR', async () => {
+  const { PUBLIC_FIREBASE_CONFIG } = await import('../firebase/publicConfig.ts');
+  const { handleWorkerRequest, loadWorkerFirebaseConfig } = await import('../../worker.ts');
+
+  const cfg = loadWorkerFirebaseConfig({});
+  assert.equal(cfg.projectId, PUBLIC_FIREBASE_CONFIG.projectId);
+  assert.equal(cfg.firestoreDatabaseId, PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId);
+  assert.ok(cfg.apiKey && cfg.apiKey.length > 10);
+
+  const mockEnv = {
+    ASSETS: {
+      fetch: async (input: Request | string) => {
+        const reqUrl = typeof input === 'string' ? input : input.url;
+        if (reqUrl.endsWith('/index.html') || reqUrl.endsWith('/')) {
+          return new Response(BASE_TEMPLATE, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
+        return new Response('asset', { status: 200 });
+      },
+    },
+  };
+
+  const healthRes = await handleWorkerRequest(
+    new Request('https://www.walkathawa.site/api/health'),
+    mockEnv
+  );
+  assert.equal(healthRes.status, 200);
+  const healthJson = (await healthRes.json()) as { ok: boolean; runtime: string };
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.runtime, 'cloudflare-worker');
+
+  const robotsRes = await handleWorkerRequest(
+    new Request('https://www.walkathawa.site/robots.txt'),
+    mockEnv
+  );
+  assert.equal(robotsRes.status, 200);
+  assert.match(await robotsRes.text(), /Sitemap: https:\/\/www\.walkathawa\.site\/sitemap\.xml/);
+
+  const adminRes = await handleWorkerRequest(
+    new Request('https://www.walkathawa.site/admin'),
+    mockEnv
+  );
+  assert.equal(adminRes.status, 200);
+  const adminHtml = await adminRes.text();
+  assert.match(adminHtml, /<meta name="robots" content="noindex, nofollow" \/>/);
+  assert.match(adminHtml, /<title>Admin — walkathawa<\/title>/);
+});
+

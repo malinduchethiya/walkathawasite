@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PUBLIC_FIREBASE_CONFIG } from '../src/firebase/publicConfig.ts';
 import {
   fetchSitemapDataFromFirestore,
   type FirestoreAppletConfig,
@@ -25,14 +26,23 @@ function loadFirebaseConfig(): FirestoreAppletConfig {
       return JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirestoreAppletConfig;
     }
   } catch {
-    // Fallback to environment variables
+    // Fallback to environment variables or public config
   }
-  return {
-    projectId: process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID,
-    apiKey: process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY,
-    firestoreDatabaseId:
-      process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || process.env.FIREBASE_FIRESTORE_DATABASE_ID,
-  };
+  const envProjectId =
+    process.env.VITE_FIREBASE_PROJECT_ID?.trim() || process.env.FIREBASE_PROJECT_ID?.trim();
+  const envApiKey =
+    process.env.VITE_FIREBASE_API_KEY?.trim() || process.env.FIREBASE_API_KEY?.trim();
+  if (envProjectId && envApiKey) {
+    return {
+      projectId: envProjectId,
+      apiKey: envApiKey,
+      firestoreDatabaseId:
+        process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        process.env.FIREBASE_FIRESTORE_DATABASE_ID?.trim() ||
+        PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId,
+    };
+  }
+  return PUBLIC_FIREBASE_CONFIG;
 }
 
 async function main() {
