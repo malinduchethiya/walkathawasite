@@ -15,7 +15,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from './config';
+import { db, firebaseConfigError, handleFirestoreError, OperationType, requireDb } from './config';
 import type {
   BulkImportStoryItem,
   CategoryRecord,
@@ -95,7 +95,8 @@ export async function ensureUserDocuments(
 
   let profile: UserProfile;
   try {
-    const profileRef = doc(db, 'users', user.uid);
+    const firestore = requireDb();
+    const profileRef = doc(firestore, 'users', user.uid);
     const snap = await getDoc(profileRef);
     if (snap.exists()) {
       const data = snap.data();
@@ -146,7 +147,8 @@ export async function ensureUserDocuments(
   let privateInfo: UserPrivate | null = null;
   if (user.email) {
     try {
-      const privateRef = doc(db, 'userPrivate', user.uid);
+      const firestore = requireDb();
+      const privateRef = doc(firestore, 'userPrivate', user.uid);
       const snap = await getDoc(privateRef);
       if (snap.exists()) {
         const data = snap.data();
@@ -183,6 +185,10 @@ export function subscribeCategories(
   onData: (categories: CategoryRecord[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onError(new Error(firebaseConfigError ?? 'Firebase Firestore is not configured.'));
+    return () => {};
+  }
   const path = 'categories';
   const q = query(collection(db, 'categories'), where('status', '==', 'active'));
   return onSnapshot(
@@ -222,7 +228,8 @@ export async function createCategoryRecord(user: User, rawName: string): Promise
   const categoryId = generateSafeDocId(`cat_${slug.slice(0, 10)}`);
   const path = `categories/${categoryId}`;
   try {
-    await setDoc(doc(db, 'categories', categoryId), {
+    const firestore = requireDb();
+    await setDoc(doc(firestore, 'categories', categoryId), {
       name,
       slug,
       createdBy: user.uid,
@@ -252,7 +259,8 @@ export async function updateCategoryRecord(categoryId: string, rawName: string):
   const slug = slugifyCategory(name);
   const path = `categories/${categoryId}`;
   try {
-    await updateDoc(doc(db, 'categories', categoryId), {
+    const firestore = requireDb();
+    await updateDoc(doc(firestore, 'categories', categoryId), {
       name,
       slug,
       updatedAt: serverTimestamp(),
@@ -265,7 +273,8 @@ export async function updateCategoryRecord(categoryId: string, rawName: string):
 export async function deleteCategoryRecord(categoryId: string): Promise<void> {
   const path = `categories/${categoryId}`;
   try {
-    await deleteDoc(doc(db, 'categories', categoryId));
+    const firestore = requireDb();
+    await deleteDoc(doc(firestore, 'categories', categoryId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -275,6 +284,10 @@ export function subscribeSiteSeoSettings(
   onData: (settings: SiteSeoSettings) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onError?.(new Error(firebaseConfigError ?? 'Firebase Firestore is not configured.'));
+    return () => {};
+  }
   const path = 'siteSettings/seo';
   const seoRef = doc(db, 'siteSettings', 'seo');
   return onSnapshot(
@@ -319,7 +332,8 @@ export async function saveSiteSeoSettings(
   const path = 'siteSettings/seo';
 
   try {
-    await setDoc(doc(db, 'siteSettings', 'seo'), {
+    const firestore = requireDb();
+    await setDoc(doc(firestore, 'siteSettings', 'seo'), {
       siteTitle,
       metaDescription,
       keywords,
@@ -342,6 +356,10 @@ export function subscribePublishedStories(
   onData: (stories: Story[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onError(new Error(firebaseConfigError ?? 'Firebase Firestore is not configured.'));
+    return () => {};
+  }
   const path = 'stories';
   const q = query(collection(db, 'stories'), where('status', '==', 'published'));
   return onSnapshot(
@@ -366,6 +384,10 @@ export function subscribeAllStoriesForAdmin(
   onData: (stories: Story[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onError(new Error(firebaseConfigError ?? 'Firebase Firestore is not configured.'));
+    return () => {};
+  }
   const path = 'stories';
   const q = query(collection(db, 'stories'));
   return onSnapshot(
@@ -392,7 +414,8 @@ export async function fetchStoryChapters(
 ): Promise<StoryChapter[]> {
   const path = `stories/${storyId}/chapters`;
   try {
-    const chaptersRef = collection(db, 'stories', storyId, 'chapters');
+    const firestore = requireDb();
+    const chaptersRef = collection(firestore, 'stories', storyId, 'chapters');
     const q = ownerUid
       ? query(chaptersRef, where('authorId', '==', ownerUid))
       : query(chaptersRef, where('status', '==', 'published'));
@@ -408,7 +431,8 @@ export async function fetchStoryChapters(
 export async function fetchStoryChaptersForAdmin(storyId: string): Promise<StoryChapter[]> {
   const path = `stories/${storyId}/chapters`;
   try {
-    const chaptersRef = collection(db, 'stories', storyId, 'chapters');
+    const firestore = requireDb();
+    const chaptersRef = collection(firestore, 'stories', storyId, 'chapters');
     const snap = await getDocs(query(chaptersRef));
     return snap.docs
       .map((docSnap) => mapChapterDoc(docSnap.id, storyId, docSnap.data() as Record<string, unknown>))
@@ -448,8 +472,9 @@ export async function adminSaveStoryWithChapters(
   );
 
   try {
-    const batch = writeBatch(db);
-    const storyRef = doc(db, 'stories', storyId);
+    const firestore = requireDb();
+    const batch = writeBatch(firestore);
+    const storyRef = doc(firestore, 'stories', storyId);
 
     if (!existingStory) {
       batch.set(storyRef, {
@@ -470,7 +495,7 @@ export async function adminSaveStoryWithChapters(
 
       input.chapters.forEach((chapter, idx) => {
         const chapterId = generateSafeDocId(`ch${idx + 1}`);
-        const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
+        const chapterRef = doc(firestore, 'stories', storyId, 'chapters', chapterId);
         const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
         batch.set(chapterRef, {
           storyId,
@@ -507,7 +532,7 @@ export async function adminSaveStoryWithChapters(
         const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
         if (chapter.id && existingMap.has(chapter.id)) {
           keptIds.add(chapter.id);
-          const chapterRef = doc(db, 'stories', storyId, 'chapters', chapter.id);
+          const chapterRef = doc(firestore, 'stories', storyId, 'chapters', chapter.id);
           batch.update(chapterRef, {
             chapterNumber: idx + 1,
             title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
@@ -518,7 +543,7 @@ export async function adminSaveStoryWithChapters(
           });
         } else {
           const newChapterId = generateSafeDocId(`ch${idx + 1}`);
-          const chapterRef = doc(db, 'stories', storyId, 'chapters', newChapterId);
+          const chapterRef = doc(firestore, 'stories', storyId, 'chapters', newChapterId);
           batch.set(chapterRef, {
             storyId,
             authorId: existingStory.authorId || adminUser.uid,
@@ -535,7 +560,7 @@ export async function adminSaveStoryWithChapters(
 
       existingChapters.forEach((oldCh) => {
         if (!keptIds.has(oldCh.id)) {
-          batch.delete(doc(db, 'stories', storyId, 'chapters', oldCh.id));
+          batch.delete(doc(firestore, 'stories', storyId, 'chapters', oldCh.id));
         }
       });
     }
@@ -561,7 +586,8 @@ export async function adminQuickUpdateStoryCategory(
   }
   const path = `stories/${storyId}`;
   try {
-    await updateDoc(doc(db, 'stories', storyId), {
+    const firestore = requireDb();
+    await updateDoc(doc(firestore, 'stories', storyId), {
       category,
       updatedAt: serverTimestamp(),
     });
@@ -573,12 +599,13 @@ export async function adminQuickUpdateStoryCategory(
 export async function adminDeleteStoryWithChapters(storyId: string): Promise<void> {
   const path = `stories/${storyId}`;
   try {
+    const firestore = requireDb();
     const chapters = await fetchStoryChaptersForAdmin(storyId);
-    const batch = writeBatch(db);
+    const batch = writeBatch(firestore);
     chapters.forEach((chapter) => {
-      batch.delete(doc(db, 'stories', storyId, 'chapters', chapter.id));
+      batch.delete(doc(firestore, 'stories', storyId, 'chapters', chapter.id));
     });
-    batch.delete(doc(db, 'stories', storyId));
+    batch.delete(doc(firestore, 'stories', storyId));
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -588,7 +615,8 @@ export async function adminDeleteStoryWithChapters(storyId: string): Promise<voi
 export async function incrementStoryViews(storyId: string, currentViews: number): Promise<void> {
   const path = `stories/${storyId}`;
   try {
-    await updateDoc(doc(db, 'stories', storyId), {
+    const firestore = requireDb();
+    await updateDoc(doc(firestore, 'stories', storyId), {
       views: Math.max(0, Math.floor(currentViews)) + 1,
     });
   } catch {
@@ -601,6 +629,10 @@ export function subscribeStoryComments(
   onData: (comments: StoryComment[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) {
+    onError(new Error(firebaseConfigError ?? 'Firebase Firestore is not configured.'));
+    return () => {};
+  }
   const path = `stories/${storyId}/comments`;
   const q = query(collection(db, 'stories', storyId, 'comments'), where('status', '==', 'visible'));
   return onSnapshot(
@@ -645,7 +677,8 @@ export async function addStoryComment(
   const commentId = generateSafeDocId('cmt');
   const path = `stories/${storyId}/comments/${commentId}`;
   try {
-    await setDoc(doc(db, 'stories', storyId, 'comments', commentId), {
+    const firestore = requireDb();
+    await setDoc(doc(firestore, 'stories', storyId, 'comments', commentId), {
       storyId,
       authorId: user.uid,
       authorName: authorName.trim().slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX),
@@ -661,7 +694,8 @@ export async function addStoryComment(
 export async function deleteStoryComment(storyId: string, commentId: string): Promise<void> {
   const path = `stories/${storyId}/comments/${commentId}`;
   try {
-    await deleteDoc(doc(db, 'stories', storyId, 'comments', commentId));
+    const firestore = requireDb();
+    await deleteDoc(doc(firestore, 'stories', storyId, 'comments', commentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -704,9 +738,10 @@ async function writeSingleImportedStory(
   );
 
   // Batch 1: story document + up to MAX_CHAPTERS_PER_BATCH chapters
+  const firestore = requireDb();
   const firstChapters = item.chapters.slice(0, MAX_CHAPTERS_PER_BATCH);
-  const firstBatch = writeBatch(db);
-  const storyRef = doc(db, 'stories', storyId);
+  const firstBatch = writeBatch(firestore);
+  const storyRef = doc(firestore, 'stories', storyId);
 
   firstBatch.set(storyRef, {
     title: item.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
@@ -726,7 +761,7 @@ async function writeSingleImportedStory(
 
   firstChapters.forEach((chapter, idx) => {
     const chapterId = generateSafeDocId(`ch${idx + 1}`);
-    const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
+    const chapterRef = doc(firestore, 'stories', storyId, 'chapters', chapterId);
     const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
     firstBatch.set(chapterRef, {
       storyId,
@@ -750,11 +785,11 @@ async function writeSingleImportedStory(
     offset += MAX_CHAPTERS_PER_BATCH
   ) {
     const slice = item.chapters.slice(offset, offset + MAX_CHAPTERS_PER_BATCH);
-    const nextBatch = writeBatch(db);
+    const nextBatch = writeBatch(firestore);
     slice.forEach((chapter, relIdx) => {
       const chapterNumber = offset + relIdx + 1;
       const chapterId = generateSafeDocId(`ch${chapterNumber}`);
-      const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
+      const chapterRef = doc(firestore, 'stories', storyId, 'chapters', chapterId);
       const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
       nextBatch.set(chapterRef, {
         storyId,
@@ -943,7 +978,8 @@ export async function adminBulkImportStoriesToFirestore(
 
     // Multi-story batch commit
     try {
-      const batch = writeBatch(db);
+      const firestore = requireDb();
+      const batch = writeBatch(firestore);
       for (const { storyId, item } of chunk) {
         const cleanCategory = normalizeCategoryName(item.category) || 'Drama';
         const cleanCover = (item.coverImageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
@@ -958,7 +994,7 @@ export async function adminBulkImportStoriesToFirestore(
           Math.max(0, Math.floor(Number.isFinite(item.views) ? Number(item.views) : 0))
         );
 
-        const storyRef = doc(db, 'stories', storyId);
+        const storyRef = doc(firestore, 'stories', storyId);
         batch.set(storyRef, {
           title: item.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
           excerpt: item.excerpt.trim().slice(0, BLUEPRINT_LIMITS.STORY_EXCERPT_MAX),
@@ -977,7 +1013,7 @@ export async function adminBulkImportStoriesToFirestore(
 
         item.chapters.forEach((chapter, idx) => {
           const chapterId = generateSafeDocId(`ch${idx + 1}`);
-          const chapterRef = doc(db, 'stories', storyId, 'chapters', chapterId);
+          const chapterRef = doc(firestore, 'stories', storyId, 'chapters', chapterId);
           const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
           batch.set(chapterRef, {
             storyId,

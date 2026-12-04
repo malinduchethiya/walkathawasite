@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase/config';
+import { auth, firebaseConfigError, googleProvider } from '../firebase/config';
 import { ensureUserDocuments } from '../firebase/repository';
 import type { UserProfile } from '../types/story';
 import { isAdminAccount } from '../utils/storyUtils';
@@ -50,6 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!auth) {
+      setAuthError(firebaseConfigError);
+      setAuthReady(true);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthError(null);
@@ -83,6 +89,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
+    if (!auth || !googleProvider) {
+      setAuthError(firebaseConfigError ?? 'Firebase Auth is not configured.');
+      return;
+    }
     setAuthLoading(true);
     setAuthError(null);
     try {
@@ -95,6 +105,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOutUser = useCallback(async () => {
+    if (!auth) {
+      setProfile(null);
+      return;
+    }
     setAuthLoading(true);
     setAuthError(null);
     try {
