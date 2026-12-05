@@ -167,7 +167,7 @@ test('Firestore runQuery parsers extract published story IDs, updatedAt, and act
 
   assert.equal(
     extractDocIdFromResourceName(
-      'projects/advance-sandbox-gmzf6/databases/ai-studio-1/documents/stories/story_abc'
+      'projects/example-project/databases/ai-studio-1/documents/stories/story_abc'
     ),
     'story_abc'
   );

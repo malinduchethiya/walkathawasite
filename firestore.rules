@@ -1,0 +1,321 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'merlinfiverr0@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSafeImageUrl(url) {
+      return url is string
+        && url.size() <= 1000
+        && (
+          url == ''
+          || url.matches('^https://[^\\s]+$')
+          || url.matches('^/[^/][^\\s]*$')
+        );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'handle', 'bio', 'photoURL', 'isVerified', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'handle', 'bio', 'photoURL', 'isVerified', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 32 && data.handle.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.bio is string && data.bio.size() <= 280
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.isVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'createdBy', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'createdBy', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 60 && data.slug.matches('^[a-z0-9_\\-]+$')
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.status in ['active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeoSettings(data) {
+      return data.keys().hasAll(['siteTitle', 'metaDescription', 'keywords', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['siteTitle', 'metaDescription', 'keywords', 'updatedBy', 'updatedAt'])
+        && data.siteTitle is string && data.siteTitle.size() >= 1 && data.siteTitle.size() <= 140
+        && data.metaDescription is string && data.metaDescription.size() >= 1 && data.metaDescription.size() <= 320
+        && data.keywords is string && data.keywords.size() >= 1 && data.keywords.size() <= 2000
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStory(data) {
+      return data.keys().hasAll([
+          'title', 'excerpt', 'category', 'coverImageURL',
+          'authorId', 'authorName', 'authorPhotoURL', 'authorVerified',
+          'views', 'chapterCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'excerpt', 'category', 'coverImageURL',
+          'authorId', 'authorName', 'authorPhotoURL', 'authorVerified',
+          'views', 'chapterCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 320
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && isSafeImageUrl(data.coverImageURL)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.authorPhotoURL is string && data.authorPhotoURL.size() <= 500
+        && data.authorVerified is bool
+        && data.views is int && data.views >= 0 && data.views <= 100000000
+        && data.chapterCount is int && data.chapterCount >= 1 && data.chapterCount <= 200
+        && data.status in ['draft', 'published']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChapter(data, storyId) {
+      return data.keys().hasAll([
+          'storyId', 'authorId', 'status', 'chapterNumber',
+          'title', 'content', 'imageURL', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'storyId', 'authorId', 'status', 'chapterNumber',
+          'title', 'content', 'imageURL', 'createdAt', 'updatedAt'
+        ])
+        && data.storyId == storyId
+        && isValidId(data.storyId)
+        && data.authorId is string && isValidId(data.authorId)
+        && data.status in ['draft', 'published']
+        && data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 20 && data.content.size() <= 25000
+        && isSafeImageUrl(data.imageURL)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data, storyId) {
+      return data.keys().hasAll(['storyId', 'authorId', 'authorName', 'body', 'status', 'createdAt'])
+        && data.keys().hasOnly(['storyId', 'authorId', 'authorName', 'body', 'status', 'createdAt'])
+        && data.storyId == storyId
+        && isValidId(data.storyId)
+        && data.authorId == request.auth.uid
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.status == 'visible'
+        && data.createdAt is timestamp;
+    }
+
+    // Public user profile documents
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow create: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && incoming().isVerified == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (
+          isBootstrappedAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'photoURL', 'updatedAt'])
+            && incoming().uid == existing().uid
+            && incoming().isVerified == existing().isVerified
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          )
+        );
+    }
+
+    // Isolated PII collection
+    match /userPrivate/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow create: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && isOwner(userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && (isOwner(userId) || isBootstrappedAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // Categories collection
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().status == 'active' || isBootstrappedAdmin());
+      allow list: if existing().status == 'active' || isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBootstrappedAdmin()
+        && isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'status', 'updatedAt'])
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isBootstrappedAdmin() && isValidId(categoryId);
+    }
+
+    // Global site SEO settings
+    match /siteSettings/{settingId} {
+      allow get: if settingId == 'seo';
+      allow create: if settingId == 'seo'
+        && isBootstrappedAdmin()
+        && isValidSeoSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'seo'
+        && isBootstrappedAdmin()
+        && isValidSeoSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['siteTitle', 'metaDescription', 'keywords', 'updatedBy', 'updatedAt'])
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+    }
+
+    // Stories collection
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId)
+        && (existing().status == 'published' || isOwner(existing().authorId) || isBootstrappedAdmin());
+      allow list: if existing().status == 'published' || isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(storyId)
+        && isValidStory(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedEmail()
+        && isValidId(storyId)
+        && isValidStory(incoming())
+        && (
+          (
+            isBootstrappedAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'excerpt', 'category', 'coverImageURL',
+              'authorName', 'authorPhotoURL', 'authorVerified',
+              'views', 'chapterCount', 'status', 'updatedAt'
+            ])
+            && incoming().authorId == existing().authorId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          )
+          || (
+            existing().status == 'published'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['views'])
+            && incoming().views == existing().views + 1
+          )
+        );
+      allow delete: if isBootstrappedAdmin() && isValidId(storyId);
+
+      // Story chapters subcollection
+      match /chapters/{chapterId} {
+        allow get: if isValidId(storyId)
+          && isValidId(chapterId)
+          && (existing().status == 'published' || isOwner(existing().authorId) || isBootstrappedAdmin());
+        allow list: if isValidId(storyId)
+          && (existing().status == 'published' || (isSignedIn() && existing().authorId == request.auth.uid) || isBootstrappedAdmin());
+        allow create: if isBootstrappedAdmin()
+          && isValidId(storyId)
+          && isValidId(chapterId)
+          && isValidChapter(incoming(), storyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/stories/$(storyId));
+        allow update: if isBootstrappedAdmin()
+          && isValidId(storyId)
+          && isValidId(chapterId)
+          && isValidChapter(incoming(), storyId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'chapterNumber', 'title', 'content', 'imageURL', 'status', 'updatedAt'
+          ])
+          && incoming().storyId == existing().storyId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/stories/$(storyId));
+        allow delete: if isBootstrappedAdmin() && isValidId(storyId) && isValidId(chapterId);
+      }
+
+      // Story comments subcollection
+      match /comments/{commentId} {
+        allow get: if isValidId(storyId)
+          && isValidId(commentId)
+          && (existing().status == 'visible' || isOwner(existing().authorId) || isBootstrappedAdmin());
+        allow list: if isValidId(storyId)
+          && (existing().status == 'visible' || isBootstrappedAdmin());
+        allow create: if isVerifiedEmail()
+          && isValidId(storyId)
+          && isValidId(commentId)
+          && isValidComment(incoming(), storyId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.status == 'published';
+        allow delete: if isVerifiedEmail()
+          && isValidId(storyId)
+          && isValidId(commentId)
+          && (
+            isOwner(existing().authorId)
+            || get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
+            || isBootstrappedAdmin()
+          );
+      }
+    }
+  }
+}

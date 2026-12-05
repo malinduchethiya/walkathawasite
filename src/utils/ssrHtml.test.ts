@@ -174,14 +174,22 @@ test('Firestore REST document mappers safely decode story, chapter, category, an
   assert.equal(seo.metaDescription, 'Custom Desc');
 });
 
-test('Cloudflare Worker falls back to PUBLIC_FIREBASE_CONFIG with zero env vars and handles /api/health, /robots.txt, and /admin SSR', async () => {
+test('Cloudflare Worker falls back to PUBLIC_FIREBASE_CONFIG and handles /api/health, /robots.txt, and /admin SSR', async () => {
   const { PUBLIC_FIREBASE_CONFIG } = await import('../firebase/publicConfig.ts');
   const { handleWorkerRequest, loadWorkerFirebaseConfig } = await import('../../worker.ts');
 
   const cfg = loadWorkerFirebaseConfig({});
   assert.equal(cfg.projectId, PUBLIC_FIREBASE_CONFIG.projectId);
   assert.equal(cfg.firestoreDatabaseId, PUBLIC_FIREBASE_CONFIG.firestoreDatabaseId);
-  assert.ok(cfg.apiKey && cfg.apiKey.length > 10);
+
+  const envCfg = loadWorkerFirebaseConfig({
+    FIREBASE_PROJECT_ID: 'example-project-id',
+    FIREBASE_API_KEY: 'example-api-key',
+    FIREBASE_FIRESTORE_DATABASE_ID: '(default)',
+  });
+  assert.equal(envCfg.projectId, 'example-project-id');
+  assert.equal(envCfg.apiKey, 'example-api-key');
+  assert.equal(envCfg.firestoreDatabaseId, '(default)');
 
   const mockEnv = {
     ASSETS: {

@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public author and reader profile record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "bio": { "type": "string", "minLength": 0, "maxLength": 280 },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "handle", "bio", "photoURL", "isVerified", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII record isolated from public user profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "CategoryRecord": {
+      "title": "CategoryRecord",
+      "description": "Custom story category managed by admins.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-z0-9_-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "createdBy", "status", "createdAt", "updatedAt"]
+    },
+    "SiteSeoSettings": {
+      "title": "SiteSeoSettings",
+      "description": "Global SEO title, meta description, and keywords configuration.",
+      "type": "object",
+      "properties": {
+        "siteTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "metaDescription": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "keywords": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteTitle", "metaDescription", "keywords", "updatedBy", "updatedAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Published or draft story metadata document.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "excerpt": { "type": "string", "minLength": 10, "maxLength": 320 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "coverImageURL": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorPhotoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "authorVerified": { "type": "boolean" },
+        "views": { "type": "integer" },
+        "chapterCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "excerpt",
+        "category",
+        "coverImageURL",
+        "authorId",
+        "authorName",
+        "authorPhotoURL",
+        "authorVerified",
+        "views",
+        "chapterCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoryChapter": {
+      "title": "StoryChapter",
+      "description": "Individual chapter/part document under a story.",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "chapterNumber": { "type": "integer" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "content": { "type": "string", "minLength": 20, "maxLength": 25000 },
+        "imageURL": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "storyId",
+        "authorId",
+        "status",
+        "chapterNumber",
+        "title",
+        "content",
+        "imageURL",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoryComment": {
+      "title": "StoryComment",
+      "description": "Reader comment on a published story.",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["visible"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storyId", "authorId", "authorName", "body", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public author/reader profile document keyed by Firebase Auth UID."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private email PII document restricted to document owner and bootstrapped admin."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryRecord" },
+      "description": "Story categories created and managed by admins."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSeoSettings" },
+      "description": "Global site SEO settings stored at siteSettings/seo."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Published and draft story headers."
+    },
+    "/stories/{storyId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/StoryChapter" },
+      "description": "Chapters/parts belonging to a parent story."
+    },
+    "/stories/{storyId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/StoryComment" },
+      "description": "Reader comments on published stories."
+    }
+  }
+}
