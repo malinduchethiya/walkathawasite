@@ -10,7 +10,9 @@ import {
   escapeXml,
   formatSitemapLastMod,
   parseAppRoute,
+  refreshExistingSitemapXml,
   resolveSiteOrigin,
+  unescapeXml,
 } from './seoFiles.ts';
 
 test('resolveSiteOrigin prefers request headers, then env URL, then fallback', () => {
@@ -201,4 +203,45 @@ test('Firestore runQuery parsers extract published story IDs, updatedAt, and act
   ]);
   assert.deepEqual(parsedCats, ['Folklore']);
 });
+
+test('refreshExistingSitemapXml updates origin and non-story lastmod while preserving stories and unescaping ampersands', () => {
+  const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://walkathawa.site/</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://walkathawa.site/story/story_abc</loc>
+    <lastmod>2026-11-26</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://walkathawa.site/?category=Other&amp;page=2</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+</urlset>
+`;
+
+  assert.equal(unescapeXml('a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;'), 'a&b<c>"d"\'e\'');
+
+  const refreshed = refreshExistingSitemapXml(
+    sampleXml,
+    'https://www.walkathawa.site',
+    new Date('2026-12-05T08:00:00Z')
+  );
+
+  assert.ok(refreshed.includes('<loc>https://www.walkathawa.site/</loc>'));
+  assert.ok(refreshed.includes('<lastmod>2026-12-05</lastmod>'));
+  assert.ok(refreshed.includes('<loc>https://www.walkathawa.site/story/story_abc</loc>'));
+  assert.ok(refreshed.includes('<lastmod>2026-11-26</lastmod>'));
+  assert.ok(refreshed.includes('<loc>https://www.walkathawa.site/?category=Other&amp;page=2</loc>'));
+  assert.ok(!refreshed.includes('&amp;amp;'));
+});
+
 

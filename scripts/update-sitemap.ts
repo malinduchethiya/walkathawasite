@@ -13,6 +13,7 @@ import {
   buildSitemapEntries,
   buildSitemapXml,
   normalizeOrigin,
+  refreshExistingSitemapXml,
 } from '../src/utils/seoFiles.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,10 +55,14 @@ async function main() {
   const robotsOutPath = path.join(rootDir, 'public', 'robots.txt');
 
   if (!liveData && fs.existsSync(sitemapOutPath)) {
-    if (!fs.existsSync(robotsOutPath)) {
-      fs.writeFileSync(robotsOutPath, buildRobotsTxt(origin), 'utf8');
-    }
-    console.log('Skipped overwriting public/sitemap.xml (Firestore config unavailable).');
+    const existingXml = fs.readFileSync(sitemapOutPath, 'utf8');
+    const refreshedXml = refreshExistingSitemapXml(existingXml, origin);
+    const refreshedCount = (refreshedXml.match(/<url>/g) ?? []).length;
+    fs.writeFileSync(sitemapOutPath, refreshedXml, 'utf8');
+    fs.writeFileSync(robotsOutPath, buildRobotsTxt(origin), 'utf8');
+    console.log(
+      `Updated public/sitemap.xml from existing entries (${refreshedCount} URLs; live Firestore refresh unavailable).`
+    );
     return;
   }
 

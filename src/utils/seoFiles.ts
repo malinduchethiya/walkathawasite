@@ -246,6 +246,62 @@ export function buildSitemapXml(entries: readonly SitemapUrlEntry[]): string {
   ].join('\n');
 }
 
+export function unescapeXml(value: string): string {
+  return value
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+export function refreshExistingSitemapXml(
+  existingXml: string,
+  origin: string,
+  now: Date = new Date()
+): string {
+  const safeOrigin = normalizeOrigin(origin) ?? DEFAULT_PUBLIC_SITE_URL;
+  const today = formatSitemapLastMod(now);
+  const seen = new Set<string>();
+  const entries: SitemapUrlEntry[] = [];
+
+  const readTag = (block: string, tag: string): string | undefined => {
+    const match = block.match(new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+    return match ? unescapeXml(match[1].trim()) : undefined;
+  };
+
+  for (const urlMatch of existingXml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+    const block = urlMatch[1];
+    const rawLoc = readTag(block, 'loc');
+    if (!rawLoc) continue;
+
+    let normalizedLoc: string;
+    try {
+      const parsed = new URL(rawLoc, safeOrigin);
+      normalizedLoc = `${safeOrigin}${parsed.pathname}${parsed.search}`;
+    } catch {
+      continue;
+    }
+
+    if (seen.has(normalizedLoc) || entries.length >= MAX_SITEMAP_URLS) continue;
+    seen.add(normalizedLoc);
+
+    const existingLastMod = readTag(block, 'lastmod');
+    const isStoryUrl = /^\/story\/[^/]+\/?$/i.test(new URL(normalizedLoc).pathname);
+    const changefreq = readTag(block, 'changefreq') as SitemapUrlEntry['changefreq'] | undefined;
+    const priority = readTag(block, 'priority');
+
+    entries.push({
+      loc: normalizedLoc,
+      lastmod: isStoryUrl ? (existingLastMod ?? today) : (today ?? existingLastMod),
+      ...(changefreq ? { changefreq } : {}),
+      ...(priority ? { priority } : {}),
+    });
+  }
+
+  return buildSitemapXml(entries);
+}
+
 export function parseAppRoute(pathname: string, search: string = ''): ParsedAppRoute {
   if (/^\/admin(\/|$)/i.test(pathname)) {
     return { isAdmin: true, isSitemap: false, storyId: null, category: null, page: 1 };
