@@ -109,3 +109,16 @@ export interface StoryDraftInput {
   authorVerified?: boolean;
   views?: number;
 }
+
+export interface BulkUploadStoryItem extends StoryDraftInput {
+  customId?: string;
+}
+
+export interface ParsedBulkStoriesResult {
+  stories: BulkUploadStoryItem[];
+  totalChapters: number;
+  detectedCategories: string[];
+  skippedCount: number;
+  skippedReasons: string[];
+}
+

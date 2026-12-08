@@ -17,6 +17,7 @@ import {
 import type { User } from 'firebase/auth';
 import { db, firebaseConfigError, handleFirestoreError, OperationType, requireDb } from './config';
 import type {
+  BulkUploadStoryItem,
   CategoryRecord,
   SiteSeoSettings,
   Story,
@@ -573,6 +574,394 @@ export async function adminSaveStoryWithChapters(
       storyPath
     );
   }
+}
+
+export interface BulkUploadProgress {
+  completed: number;
+  total: number;
+  uploaded: number;
+  skipped: number;
+  failed: number;
+  createdCategories: string[];
+  currentTitle?: string;
+  stoppedReason?: string;
+}
+
+export interface BulkUploadSummary {
+  total: number;
+  uploaded: number;
+  skipped: number;
+  failed: number;
+  createdCategories: string[];
+  failureMessages: string[];
+  cancelled: boolean;
+}
+
+const BULK_MAX_STORIES_PER_BATCH = 4;
+const BULK_MAX_CHAPTERS_PER_BATCH = 6;
+
+function extractErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+function isQuotaOrPermissionFailure(error: unknown): boolean {
+  const msg = extractErrorMessage(error).toLowerCase();
+  return (
+    msg.includes('quota exceeded') ||
+    msg.includes('resource-exhausted') ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
+function buildStoryWritePayload(
+  adminUser: User,
+  item: BulkUploadStoryItem
+): {
+  storyId: string;
+  storyData: Record<string, unknown>;
+  chapterPayloads: Array<{ chapterId: string; data: Record<string, unknown> }>;
+} {
+  const storyId = item.customId || generateSafeDocId('story');
+  const cleanCategory = normalizeCategoryName(item.category);
+  const cleanCover = (item.coverImageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
+  const authorName = (
+    item.authorName?.trim() ||
+    adminUser.displayName ||
+    'walkathawa'
+  ).slice(0, BLUEPRINT_LIMITS.DISPLAY_NAME_MAX);
+  const authorVerified = typeof item.authorVerified === 'boolean' ? item.authorVerified : true;
+  const safeViews = Math.min(
+    100_000_000,
+    Math.max(0, Math.floor(Number.isFinite(item.views) ? Number(item.views) : 0))
+  );
+
+  const storyData = {
+    title: item.title.trim().slice(0, BLUEPRINT_LIMITS.STORY_TITLE_MAX),
+    excerpt: item.excerpt.trim().slice(0, BLUEPRINT_LIMITS.STORY_EXCERPT_MAX),
+    category: cleanCategory,
+    coverImageURL: cleanCover,
+    authorId: adminUser.uid,
+    authorName,
+    authorPhotoURL: (adminUser.photoURL ?? '').slice(0, BLUEPRINT_LIMITS.PHOTO_URL_MAX),
+    authorVerified,
+    views: safeViews,
+    chapterCount: item.chapters.length,
+    status: item.status,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const chapterPayloads = item.chapters.map((chapter, idx) => {
+    const chapterId = generateSafeDocId(`ch${idx + 1}`);
+    const chImage = (chapter.imageURL ?? '').trim().slice(0, BLUEPRINT_LIMITS.IMAGE_URL_MAX);
+    return {
+      chapterId,
+      data: {
+        storyId,
+        authorId: adminUser.uid,
+        status: item.status,
+        chapterNumber: idx + 1,
+        title: chapter.title.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_TITLE_MAX),
+        content: chapter.content.trim().slice(0, BLUEPRINT_LIMITS.CHAPTER_CONTENT_MAX),
+        imageURL: chImage,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+    };
+  });
+
+  return { storyId, storyData, chapterPayloads };
+}
+
+async function writeSingleBulkStory(
+  firestore: ReturnType<typeof requireDb>,
+  adminUser: User,
+  item: BulkUploadStoryItem
+): Promise<void> {
+  const { storyId, storyData, chapterPayloads } = buildStoryWritePayload(adminUser, item);
+
+  const firstChunk = chapterPayloads.slice(0, BULK_MAX_CHAPTERS_PER_BATCH);
+  const firstBatch = writeBatch(firestore);
+  firstBatch.set(doc(firestore, 'stories', storyId), storyData);
+  for (const ch of firstChunk) {
+    firstBatch.set(doc(firestore, 'stories', storyId, 'chapters', ch.chapterId), ch.data);
+  }
+  await firstBatch.commit();
+
+  for (let offset = BULK_MAX_CHAPTERS_PER_BATCH; offset < chapterPayloads.length; offset += BULK_MAX_CHAPTERS_PER_BATCH) {
+    const chunk = chapterPayloads.slice(offset, offset + BULK_MAX_CHAPTERS_PER_BATCH);
+    const nextBatch = writeBatch(firestore);
+    for (const ch of chunk) {
+      nextBatch.set(doc(firestore, 'stories', storyId, 'chapters', ch.chapterId), ch.data);
+    }
+    await nextBatch.commit();
+  }
+}
+
+export async function adminBulkUploadStories(
+  adminUser: User,
+  items: BulkUploadStoryItem[],
+  options?: {
+    existingCategories?: string[];
+    existingTitles?: Set<string>;
+    existingStoryIds?: Set<string>;
+    skipDuplicates?: boolean;
+    concurrency?: number;
+    shouldCancel?: () => boolean;
+    onProgress?: (progress: BulkUploadProgress) => void;
+  }
+): Promise<BulkUploadSummary> {
+  const firestore = requireDb();
+  const skipDuplicates = options?.skipDuplicates !== false;
+  const total = items.length;
+  const createdCategories: string[] = [];
+  const failureMessages: string[] = [];
+
+  const knownCategories = new Set(
+    (options?.existingCategories ?? []).map((c) => normalizeCategoryName(c).toLowerCase()).filter(Boolean)
+  );
+  const seenTitles = new Set(
+    Array.from(options?.existingTitles ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)
+  );
+  const seenIds = new Set(
+    Array.from(options?.existingStoryIds ?? []).filter(Boolean)
+  );
+
+  let completed = 0;
+  let uploaded = 0;
+  let skipped = 0;
+  let failed = 0;
+  let cancelled = false;
+  let fatalStopReason: string | undefined;
+
+  const emitProgress = (currentTitle?: string) => {
+    options?.onProgress?.({
+      completed,
+      total,
+      uploaded,
+      skipped,
+      failed,
+      createdCategories: [...createdCategories],
+      currentTitle,
+      stoppedReason: fatalStopReason,
+    });
+  };
+
+  // Step 1: Create any missing categories cleanly first
+  const missingCategories: string[] = [];
+  for (const item of items) {
+    const cleanCat = normalizeCategoryName(item.category);
+    if (!cleanCat) continue;
+    const key = cleanCat.toLowerCase();
+    if (!knownCategories.has(key)) {
+      knownCategories.add(key);
+      missingCategories.push(cleanCat);
+    }
+  }
+
+  for (const catName of missingCategories) {
+    if (options?.shouldCancel?.()) {
+      cancelled = true;
+      break;
+    }
+    try {
+      await createCategoryRecord(adminUser, catName);
+      createdCategories.push(catName);
+    } catch (err) {
+      const message = extractErrorMessage(err);
+      failureMessages.push(`Category "${catName}": ${message}`);
+      if (isQuotaOrPermissionFailure(err)) {
+        fatalStopReason = message;
+        emitProgress();
+        return {
+          total,
+          uploaded,
+          skipped,
+          failed: total - completed,
+          createdCategories,
+          failureMessages,
+          cancelled: false,
+        };
+      }
+    }
+  }
+
+  // Step 2: Filter duplicates & validate records
+  const queue: BulkUploadStoryItem[] = [];
+  for (const item of items) {
+    const validationErrors = validateStoryInput(item);
+    if (validationErrors.length > 0) {
+      skipped += 1;
+      completed += 1;
+      failureMessages.push(`"${item.title}": ${validationErrors[0]}`);
+      continue;
+    }
+
+    const titleKey = item.title.trim().toLowerCase();
+    if (skipDuplicates && (seenTitles.has(titleKey) || (item.customId && seenIds.has(item.customId)))) {
+      skipped += 1;
+      completed += 1;
+      continue;
+    }
+
+    seenTitles.add(titleKey);
+    if (item.customId) {
+      seenIds.add(item.customId);
+    }
+    queue.push(item);
+  }
+
+  emitProgress();
+
+  if (cancelled || queue.length === 0) {
+    return {
+      total,
+      uploaded,
+      skipped,
+      failed,
+      createdCategories,
+      failureMessages,
+      cancelled,
+    };
+  }
+
+  // Step 3: Pack small stories into multi-story writeBatches (respecting existsAfter limits)
+  const groups: BulkUploadStoryItem[][] = [];
+  let currentGroup: BulkUploadStoryItem[] = [];
+  let currentGroupChapters = 0;
+
+  for (const item of queue) {
+    if (item.chapters.length > BULK_MAX_CHAPTERS_PER_BATCH) {
+      if (currentGroup.length > 0) {
+        groups.push(currentGroup);
+        currentGroup = [];
+        currentGroupChapters = 0;
+      }
+      groups.push([item]);
+      continue;
+    }
+
+    if (
+      currentGroup.length >= BULK_MAX_STORIES_PER_BATCH ||
+      currentGroupChapters + item.chapters.length > BULK_MAX_CHAPTERS_PER_BATCH
+    ) {
+      groups.push(currentGroup);
+      currentGroup = [];
+      currentGroupChapters = 0;
+    }
+
+    currentGroup.push(item);
+    currentGroupChapters += item.chapters.length;
+  }
+  if (currentGroup.length > 0) {
+    groups.push(currentGroup);
+  }
+
+  // Step 4: Controlled concurrent batch upload workers
+  const concurrency = Math.max(1, Math.min(4, Math.floor(options?.concurrency ?? 3)));
+  let nextGroupIndex = 0;
+
+  const runWorker = async () => {
+    while (true) {
+      if (fatalStopReason) break;
+      if (options?.shouldCancel?.()) {
+        cancelled = true;
+        break;
+      }
+
+      const idx = nextGroupIndex;
+      nextGroupIndex += 1;
+      if (idx >= groups.length) break;
+
+      const group = groups[idx];
+      if (group.length === 1) {
+        const singleItem = group[0];
+        try {
+          await writeSingleBulkStory(firestore, adminUser, singleItem);
+          uploaded += 1;
+        } catch (err) {
+          failed += 1;
+          const msg = extractErrorMessage(err);
+          failureMessages.push(`"${singleItem.title}": ${msg}`);
+          if (isQuotaOrPermissionFailure(err)) {
+            fatalStopReason = msg;
+          }
+        } finally {
+          completed += 1;
+          emitProgress(singleItem.title);
+        }
+        continue;
+      }
+
+      // Multi-story single batch
+      try {
+        const batch = writeBatch(firestore);
+        for (const item of group) {
+          const { storyId, storyData, chapterPayloads } = buildStoryWritePayload(adminUser, item);
+          batch.set(doc(firestore, 'stories', storyId), storyData);
+          for (const ch of chapterPayloads) {
+            batch.set(doc(firestore, 'stories', storyId, 'chapters', ch.chapterId), ch.data);
+          }
+        }
+        await batch.commit();
+        uploaded += group.length;
+        completed += group.length;
+        emitProgress(group[group.length - 1]?.title);
+      } catch (batchErr) {
+        if (isQuotaOrPermissionFailure(batchErr)) {
+          const msg = extractErrorMessage(batchErr);
+          fatalStopReason = msg;
+          failed += group.length;
+          completed += group.length;
+          failureMessages.push(`Batch failed (${group.map((g) => g.title).join(', ')}): ${msg}`);
+          emitProgress(group[group.length - 1]?.title);
+          continue;
+        }
+
+        // Fall back to individual story writes so one invalid/colliding doc doesn't drop the batch
+        for (const item of group) {
+          if (fatalStopReason) {
+            failed += 1;
+            completed += 1;
+            continue;
+          }
+          if (options?.shouldCancel?.()) {
+            cancelled = true;
+            break;
+          }
+          try {
+            await writeSingleBulkStory(firestore, adminUser, item);
+            uploaded += 1;
+          } catch (singleErr) {
+            failed += 1;
+            const msg = extractErrorMessage(singleErr);
+            failureMessages.push(`"${item.title}": ${msg}`);
+            if (isQuotaOrPermissionFailure(singleErr)) {
+              fatalStopReason = msg;
+            }
+          } finally {
+            completed += 1;
+            emitProgress(item.title);
+          }
+        }
+      }
+    }
+  };
+
+  const workers = Array.from({ length: Math.min(concurrency, groups.length) }, () => runWorker());
+  await Promise.all(workers);
+
+  return {
+    total,
+    uploaded,
+    skipped,
+    failed,
+    createdCategories,
+    failureMessages,
+    cancelled,
+  };
 }
 
 export async function adminQuickUpdateStoryCategory(

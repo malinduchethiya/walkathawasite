@@ -284,3 +284,119 @@ test('parseSeoKeywords, normalizeSeoKeywords, and validateSeoInput handle comma-
   });
   assert.equal(emptyKeywords.length, 1);
 });
+
+test('sanitizeBulkImageUrl upgrades http to https and drops unsafe URLs', async () => {
+  const { sanitizeBulkImageUrl } = await import('./storyUtils');
+
+  assert.equal(sanitizeBulkImageUrl('http://cdn.example.com/pic.jpg'), 'https://cdn.example.com/pic.jpg');
+  assert.equal(sanitizeBulkImageUrl('https://cdn.example.com/pic.jpg'), 'https://cdn.example.com/pic.jpg');
+  assert.equal(sanitizeBulkImageUrl('/uploads/cover.webp'), '/uploads/cover.webp');
+  assert.equal(sanitizeBulkImageUrl(['', 'http://cdn.example.com/first.png']), 'https://cdn.example.com/first.png');
+  assert.equal(sanitizeBulkImageUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeBulkImageUrl('data:text/html,xss'), '');
+});
+
+test('parseBulkStoriesPayload normalizes JSON arrays, wrapper objects, JSONL, and long/short chapters', async () => {
+  const { parseBulkStoriesPayload } = await import('./storyUtils');
+
+  const wrapperPayload = JSON.stringify({
+    stories: [
+      {
+        id: 'custom_story_1',
+        title: 'Hill Country Rain',
+        category: 'Folklore',
+        coverImage: 'http://img.example.com/cover.jpg',
+        chapters: [
+          { title: 'Arrival', content: 'Short text.' },
+          {
+            title: 'Long Part',
+            content: 'A'.repeat(26000),
+            imageURL: 'https://img.example.com/ch2.jpg',
+          },
+        ],
+      },
+      {
+        title: 'Nested Branches Story',
+        genre: 'Mystery',
+        branches: [
+          {
+            heading: 'Branch 1',
+            story: 'Lantern light flickered across the quiet tea estate path at dusk.',
+          },
+          {
+            heading: 'Branch 2',
+            branches: [
+              {
+                name: 'Deep Leaf',
+                text: 'Footsteps echoed along the stone steps beside the old veranda.',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  const parsed = parseBulkStoriesPayload(wrapperPayload, {
+    defaultCategory: 'Drama',
+    defaultStatus: 'published',
+  });
+
+  assert.equal(parsed.stories.length, 2);
+  assert.equal(parsed.stories[0].customId, 'custom_story_1');
+  assert.equal(parsed.stories[0].coverImageURL, 'https://img.example.com/cover.jpg');
+  assert.ok(parsed.stories[0].chapters[0].content.length >= BLUEPRINT_LIMITS.CHAPTER_CONTENT_MIN);
+  assert.equal(parsed.stories[0].chapters.length, 3);
+  assert.equal(parsed.stories[1].category, 'Mystery');
+  assert.equal(parsed.stories[1].chapters.length, 2);
+  assert.deepEqual(parsed.detectedCategories, ['Folklore', 'Mystery']);
+
+  const jsonlPayload = [
+    JSON.stringify({
+      title: 'Line One Story',
+      story: 'Rain fell over Colombo harbour as the midnight ferry prepared to sail.',
+    }),
+    JSON.stringify({
+      title: 'Line Two Story',
+      story: 'Morning mist lifted slowly from the paddy fields beyond the river.',
+    }),
+  ].join('\n');
+
+  const jsonlParsed = parseBulkStoriesPayload(jsonlPayload, { defaultStatus: 'draft' });
+  assert.equal(jsonlParsed.stories.length, 2);
+  assert.equal(jsonlParsed.stories[0].status, 'draft');
+  assert.equal(jsonlParsed.stories[1].status, 'draft');
+
+  // Stress test 700 stories payload
+  const largeBatch = Array.from({ length: 700 }, (_, i) => ({
+    title: `Batch Story ${i + 1}`,
+    category: i % 2 === 0 ? 'Drama' : 'Custom Batch',
+    content: `Story body number ${i + 1} with enough characters to satisfy minimum validation rules.`,
+  }));
+  const largeParsed = parseBulkStoriesPayload(JSON.stringify(largeBatch));
+  assert.equal(largeParsed.stories.length, 700);
+  assert.equal(largeParsed.skippedCount, 0);
+});
+
+test('buildStoriesFromTextFiles splits --- sections into story chapters', async () => {
+  const { buildStoriesFromTextFiles } = await import('./storyUtils');
+
+  const parsed = buildStoriesFromTextFiles(
+    [
+      {
+        name: 'my_first_story.txt',
+        content:
+          'Chapter one opens with quiet footsteps down the cobbled alley.\n---\nChapter two continues beneath the station clock tower at midnight.',
+      },
+    ],
+    { defaultCategory: 'Romance', defaultStatus: 'published' }
+  );
+
+  assert.equal(parsed.stories.length, 1);
+  assert.equal(parsed.stories[0].title, 'my first story');
+  assert.equal(parsed.stories[0].category, 'Romance');
+  assert.equal(parsed.stories[0].chapters.length, 2);
+  assert.equal(parsed.stories[0].chapters[0].title, 'Part 1');
+  assert.equal(parsed.stories[0].chapters[1].title, 'Part 2');
+});
+

@@ -232,3 +232,30 @@ test('Cloudflare Worker falls back to PUBLIC_FIREBASE_CONFIG and handles /api/he
   assert.match(adminHtml, /<title>Admin — walkathawa<\/title>/);
 });
 
+test('renderDynamicHtml preserves the body PopMagic script on home, story, sitemap, and admin routes', async () => {
+  const { readFileSync } = await import('node:fs');
+  const realIndexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+
+  const routes = ['/', '/story/story_moon_hill', '/sitemap', '/admin'];
+  for (const path of routes) {
+    const html = renderDynamicHtml({
+      templateHtml: realIndexHtml,
+      origin: 'https://www.walkathawa.site',
+      route: parseAppRoute(path, ''),
+      seoSettings: SAMPLE_SEO,
+      story: path.startsWith('/story/') ? SAMPLE_STORY : null,
+      chapters: path.startsWith('/story/') ? SAMPLE_CHAPTERS : [],
+      stories: [SAMPLE_STORY],
+      categories: [],
+    });
+
+    const bodyStart = html.indexOf('<body');
+    assert.ok(bodyStart > -1);
+    const bodyHtml = html.slice(bodyStart);
+    assert.match(bodyHtml, /<script type="application\/javascript">/);
+    assert.match(bodyHtml, /"idzone": 6124048/);
+    assert.match(bodyHtml, /popMagic\.init\(adConfig\);/);
+  }
+});
+
+

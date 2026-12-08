@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -8,9 +8,11 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
+  adminBulkUploadStories,
   adminDeleteStoryWithChapters,
   adminQuickUpdateStoryCategory,
   adminSaveStoryWithChapters,
@@ -20,6 +22,8 @@ import {
   saveSiteSeoSettings,
   subscribeAllStoriesForAdmin,
   updateCategoryRecord,
+  type BulkUploadProgress,
+  type BulkUploadSummary,
 } from '../firebase/repository';
 import {
   STORY_CATEGORIES,
@@ -32,12 +36,15 @@ import {
 import {
   ADMIN_EMAIL,
   BLUEPRINT_LIMITS,
+  buildStoriesFromTextFiles,
   formatCompactViews,
   formatRelativeTime,
   isSafeImageUrl,
   mergeCategories,
   normalizeCategoryName,
+  parseBulkStoriesPayload,
   parseSeoKeywords,
+  SAMPLE_BULK_UPLOAD_JSON,
   validateSeoInput,
   validateStoryInput,
 } from '../utils/storyUtils';
@@ -54,7 +61,7 @@ interface AdminPanelProps {
   onExitAdmin: () => void;
 }
 
-type AdminTab = 'stories' | 'categories' | 'seo';
+type AdminTab = 'stories' | 'bulk' | 'categories' | 'seo';
 
 const ADMIN_STORIES_PER_PAGE = 50;
 
@@ -115,6 +122,21 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
   const [seoDescription, setSeoDescription] = useState(seoSettings.metaDescription);
   const [seoKeywordsInput, setSeoKeywordsInput] = useState(seoSettings.keywords);
   const [savingSeo, setSavingSeo] = useState(false);
+
+  // Bulk upload state
+  const [bulkInputText, setBulkInputText] = useState('');
+  const [bulkTxtFiles, setBulkTxtFiles] = useState<Array<{ name: string; content: string }> | null>(null);
+  const [bulkLargeFile, setBulkLargeFile] = useState<{ name: string; content: string } | null>(null);
+  const [bulkFileLabel, setBulkFileLabel] = useState<string | null>(null);
+  const [bulkDefaultCategory, setBulkDefaultCategory] = useState('Drama');
+  const [bulkDefaultStatus, setBulkDefaultStatus] = useState<StoryStatus>('published');
+  const [bulkSkipDuplicates, setBulkSkipDuplicates] = useState(true);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<BulkUploadProgress | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<BulkUploadSummary | null>(null);
+  const [bulkParseError, setBulkParseError] = useState<string | null>(null);
+  const bulkCancelRef = useRef(false);
+  const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setSeoTitle(seoSettings.siteTitle);
@@ -431,6 +453,166 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
     } finally {
       setSavingSeo(false);
     }
+  };
+
+  const bulkParsed = useMemo(() => {
+    const parseOptions = {
+      defaultCategory: bulkDefaultCategory,
+      defaultStatus: bulkDefaultStatus,
+      defaultAuthorName: user?.displayName || 'walkathawa',
+    };
+
+    try {
+      if (bulkTxtFiles && bulkTxtFiles.length > 0) {
+        return {
+          result: buildStoriesFromTextFiles(bulkTxtFiles, parseOptions),
+          error: null as string | null,
+        };
+      }
+      const rawText = bulkLargeFile ? bulkLargeFile.content : bulkInputText;
+      if (!rawText.trim()) {
+        return { result: null, error: null as string | null };
+      }
+      return {
+        result: parseBulkStoriesPayload(rawText, parseOptions),
+        error: null as string | null,
+      };
+    } catch (err) {
+      return {
+        result: null,
+        error: err instanceof Error ? err.message : 'Unable to parse bulk upload payload.',
+      };
+    }
+  }, [bulkTxtFiles, bulkLargeFile, bulkInputText, bulkDefaultCategory, bulkDefaultStatus, user?.displayName]);
+
+  useEffect(() => {
+    setBulkParseError(bulkParsed.error);
+  }, [bulkParsed.error]);
+
+  const handleBulkFilesChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    setAdminError(null);
+    setAdminNotice(null);
+    setBulkSummary(null);
+    setBulkProgress(null);
+
+    const files = Array.from(fileList);
+    const txtFiles = files.filter((f) => f.name.toLowerCase().endsWith('.txt'));
+
+    try {
+      if (txtFiles.length > 0) {
+        const loaded = await Promise.all(
+          txtFiles.map(async (file) => ({
+            name: file.name,
+            content: await file.text(),
+          }))
+        );
+        setBulkTxtFiles(loaded);
+        setBulkLargeFile(null);
+        setBulkInputText('');
+        setBulkFileLabel(
+          loaded.length === 1 ? loaded[0].name : `${loaded.length} text files selected`
+        );
+      } else {
+        const primaryFile = files[0];
+        const content = await primaryFile.text();
+        setBulkTxtFiles(null);
+        if (content.length > 150_000) {
+          setBulkLargeFile({ name: primaryFile.name, content });
+          setBulkInputText('');
+        } else {
+          setBulkLargeFile(null);
+          setBulkInputText(content);
+        }
+        setBulkFileLabel(primaryFile.name);
+      }
+    } catch (err) {
+      setBulkParseError(err instanceof Error ? err.message : 'Failed to read selected file.');
+    } finally {
+      if (bulkFileInputRef.current) {
+        bulkFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleClearBulk = () => {
+    setBulkInputText('');
+    setBulkTxtFiles(null);
+    setBulkLargeFile(null);
+    setBulkFileLabel(null);
+    setBulkProgress(null);
+    setBulkSummary(null);
+    setBulkParseError(null);
+    if (bulkFileInputRef.current) {
+      bulkFileInputRef.current.value = '';
+    }
+  };
+
+  const handleLoadBulkSample = () => {
+    setBulkTxtFiles(null);
+    setBulkLargeFile(null);
+    setBulkFileLabel('sample-stories.json');
+    setBulkInputText(SAMPLE_BULK_UPLOAD_JSON);
+    setBulkProgress(null);
+    setBulkSummary(null);
+    setBulkParseError(null);
+  };
+
+  const handleStartBulkUpload = async () => {
+    if (!user || !bulkParsed.result || bulkParsed.result.stories.length === 0 || bulkUploading) {
+      return;
+    }
+
+    setAdminError(null);
+    setAdminNotice(null);
+    setBulkSummary(null);
+    bulkCancelRef.current = false;
+    setBulkUploading(true);
+    setBulkProgress({
+      completed: 0,
+      total: bulkParsed.result.stories.length,
+      uploaded: 0,
+      skipped: 0,
+      failed: 0,
+      createdCategories: [],
+    });
+
+    try {
+      const existingTitles = new Set(allStories.map((s) => s.title.trim().toLowerCase()));
+      const existingStoryIds = new Set(allStories.map((s) => s.id));
+      const summary = await adminBulkUploadStories(user, bulkParsed.result.stories, {
+        existingCategories: allCategories,
+        existingTitles,
+        existingStoryIds,
+        skipDuplicates: bulkSkipDuplicates,
+        concurrency: 3,
+        shouldCancel: () => bulkCancelRef.current,
+        onProgress: (progress) => setBulkProgress(progress),
+      });
+
+      setBulkSummary(summary);
+      if (summary.uploaded > 0) {
+        setAdminNotice(
+          `Bulk upload complete: ${summary.uploaded} uploaded${
+            summary.skipped > 0 ? `, ${summary.skipped} skipped` : ''
+          }${summary.failed > 0 ? `, ${summary.failed} failed` : ''}.`
+        );
+      } else if (summary.failureMessages.length > 0) {
+        setAdminError(summary.failureMessages[0]);
+      } else if (summary.skipped > 0) {
+        setAdminNotice(`All ${summary.skipped} stories were skipped (duplicates or invalid).`);
+      }
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'Bulk upload failed.');
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
+  const handleStopBulkUpload = () => {
+    bulkCancelRef.current = true;
   };
 
   // Auth loading state
@@ -977,6 +1159,19 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={activeTab === 'bulk'}
+                  onClick={() => setActiveTab('bulk')}
+                  className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                    activeTab === 'bulk'
+                      ? 'bg-[#8d64cc] text-white'
+                      : 'bg-[#1d202e] text-[#b2b6c7] hover:text-white'
+                  }`}
+                >
+                  Bulk Upload
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={activeTab === 'categories'}
                   onClick={() => setActiveTab('categories')}
                   className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
@@ -1193,6 +1388,292 @@ export function AdminPanel({ customCategories, seoSettings, onExitAdmin }: Admin
                         Next
                       </button>
                     </div>
+                  </div>
+                )}
+              </section>
+            ) : activeTab === 'bulk' ? (
+              /* Bulk Upload Tab */
+              <section className="max-w-4xl space-y-5">
+                <div className="bg-[#1d202e] rounded-xl p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-white">Bulk Story Upload</h2>
+                      <p className="mt-1 text-xs text-[#9ea4b8]">
+                        Upload JSON, JSONL, or multiple .txt story files (split parts inside a .txt file with ---).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={bulkUploading}
+                        onClick={handleLoadBulkSample}
+                        className="px-3 py-1.5 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#e6e9f2] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Load Sample
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkUploading}
+                        onClick={handleClearBulk}
+                        className="px-3 py-1.5 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-[#b2b6c7] rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label
+                        htmlFor="bulk-default-category"
+                        className="block text-xs font-medium text-[#c2c6d4] mb-1.5"
+                      >
+                        Default Category
+                      </label>
+                      <select
+                        id="bulk-default-category"
+                        disabled={bulkUploading}
+                        value={bulkDefaultCategory}
+                        onChange={(e) => setBulkDefaultCategory(e.target.value)}
+                        className="w-full bg-[#141621] text-xs text-white px-3 py-2.5 rounded-lg border border-[#2a2e42] focus:border-[#8d64cc] focus:outline-none cursor-pointer disabled:opacity-50"
+                      >
+                        {allCategories.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="bulk-default-status"
+                        className="block text-xs font-medium text-[#c2c6d4] mb-1.5"
+                      >
+                        Default Status
+                      </label>
+                      <select
+                        id="bulk-default-status"
+                        disabled={bulkUploading}
+                        value={bulkDefaultStatus}
+                        onChange={(e) => setBulkDefaultStatus(e.target.value as StoryStatus)}
+                        className="w-full bg-[#141621] text-xs text-white px-3 py-2.5 rounded-lg border border-[#2a2e42] focus:border-[#8d64cc] focus:outline-none cursor-pointer disabled:opacity-50"
+                      >
+                        <option value="published">Published</option>
+                        <option value="draft">Draft</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-end pb-1">
+                      <label className="inline-flex items-center gap-2 text-xs text-[#d5d9e6] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          disabled={bulkUploading}
+                          checked={bulkSkipDuplicates}
+                          onChange={(e) => setBulkSkipDuplicates(e.target.checked)}
+                          className="rounded border-[#2a2e42] bg-[#141621] text-[#8d64cc]"
+                        />
+                        <span>Skip duplicate titles / IDs</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <input
+                      ref={bulkFileInputRef}
+                      id="bulk-file-input"
+                      type="file"
+                      accept=".json,.jsonl,.txt"
+                      multiple
+                      disabled={bulkUploading}
+                      onChange={(e) => void handleBulkFilesChange(e)}
+                      className="sr-only"
+                    />
+                    <label
+                      htmlFor="bulk-file-input"
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#141621] hover:bg-[#25293b] border border-[#2d3248] text-white rounded-lg transition-colors ${
+                        bulkUploading ? 'opacity-50 pointer-events-none' : 'cursor-pointer'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Choose Files (.json, .jsonl, .txt)</span>
+                    </label>
+                    {bulkFileLabel && (
+                      <span className="text-xs text-[#9ea4b8]">{bulkFileLabel}</span>
+                    )}
+                  </div>
+
+                  {bulkTxtFiles || bulkLargeFile ? (
+                    <div className="bg-[#141621] border border-[#2a2e42] rounded-lg px-3.5 py-2.5 text-xs text-[#c2c6d4] flex items-center justify-between gap-3">
+                      <span>
+                        Loaded{' '}
+                        <strong className="text-white">
+                          {bulkTxtFiles
+                            ? `${bulkTxtFiles.length} .txt files`
+                            : bulkLargeFile?.name}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={bulkUploading}
+                        onClick={handleClearBulk}
+                        className="text-[#9ea4b8] hover:text-white cursor-pointer disabled:opacity-50"
+                      >
+                        Remove file
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="bulk-json-input"
+                        className="block text-xs font-medium text-[#c2c6d4] mb-1.5"
+                      >
+                        Paste JSON or JSONL
+                      </label>
+                      <textarea
+                        id="bulk-json-input"
+                        rows={8}
+                        disabled={bulkUploading}
+                        value={bulkInputText}
+                        onChange={(e) => {
+                          setBulkInputText(e.target.value);
+                          setBulkSummary(null);
+                        }}
+                        placeholder='[{"title": "Story title", "category": "Drama", "chapters": [{"title": "Part 1", "content": "..."}]}]'
+                        className="w-full bg-[#141621] text-xs font-mono text-white placeholder-[#6f758a] px-3.5 py-3 rounded-lg border border-[#2a2e42] focus:border-[#8d64cc] focus:outline-none leading-relaxed resize-y disabled:opacity-50"
+                      />
+                    </div>
+                  )}
+
+                  {bulkParseError && (
+                    <div
+                      role="alert"
+                      className="bg-[#2a1922] border border-[#5a293a] rounded-lg px-3.5 py-2.5 text-xs text-[#f7a8b6]"
+                    >
+                      {bulkParseError}
+                    </div>
+                  )}
+                </div>
+
+                {bulkParsed.result && (
+                  <div className="bg-[#1d202e] rounded-xl p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-[#c2c6d4] tabular-nums space-y-1">
+                        <p>
+                          <strong className="text-white">{bulkParsed.result.stories.length}</strong> stories ready ·{' '}
+                          <strong className="text-white">{bulkParsed.result.totalChapters}</strong> total parts
+                          {bulkParsed.result.skippedCount > 0 && (
+                            <>
+                              {' '}
+                              · <span className="text-[#f7a8b6]">{bulkParsed.result.skippedCount} skipped</span>
+                            </>
+                          )}
+                        </p>
+                        {bulkParsed.result.detectedCategories.length > 0 && (
+                          <p className="text-[11px] text-[#8c92a6]">
+                            Categories: {bulkParsed.result.detectedCategories.join(', ')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {bulkUploading ? (
+                          <button
+                            type="button"
+                            onClick={handleStopBulkUpload}
+                            className="px-4 py-2 text-xs font-medium bg-[#7f1d1d] hover:bg-[#991b1b] text-white rounded-lg cursor-pointer"
+                          >
+                            Stop Upload
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={bulkParsed.result.stories.length === 0}
+                            onClick={() => void handleStartBulkUpload()}
+                            className="px-4 py-2 text-xs font-medium bg-[#3b82f6] hover:bg-[#2563eb] text-white rounded-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Upload {bulkParsed.result.stories.length}{' '}
+                            {bulkParsed.result.stories.length === 1 ? 'Story' : 'Stories'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {bulkProgress && (
+                      <div className="space-y-2 bg-[#141621] border border-[#2a2e42] rounded-lg p-3.5">
+                        <div className="flex items-center justify-between text-xs text-[#c2c6d4] tabular-nums">
+                          <span>
+                            {bulkProgress.completed} / {bulkProgress.total} processed
+                            {bulkProgress.currentTitle ? ` · ${bulkProgress.currentTitle}` : ''}
+                          </span>
+                          <span>
+                            {bulkProgress.total > 0
+                              ? Math.round((bulkProgress.completed / bulkProgress.total) * 100)
+                              : 0}
+                            %
+                          </span>
+                        </div>
+                        <progress
+                          aria-label="Bulk upload progress"
+                          value={bulkProgress.completed}
+                          max={Math.max(1, bulkProgress.total)}
+                          className="block w-full h-1.5 rounded-full overflow-hidden bg-[#23273a] [&::-webkit-progress-bar]:bg-[#23273a] [&::-webkit-progress-value]:bg-[#3b82f6] [&::-moz-progress-bar]:bg-[#3b82f6]"
+                        />
+                        <p className="text-[11px] text-[#8c92a6] tabular-nums">
+                          Uploaded: {bulkProgress.uploaded} · Skipped: {bulkProgress.skipped} · Failed:{' '}
+                          {bulkProgress.failed}
+                          {bulkProgress.createdCategories.length > 0
+                            ? ` · New categories: ${bulkProgress.createdCategories.join(', ')}`
+                            : ''}
+                        </p>
+                      </div>
+                    )}
+
+                    {bulkParsed.result.skippedReasons.length > 0 && (
+                      <div className="bg-[#141621] border border-[#2a2e42] rounded-lg p-3 space-y-1">
+                        <p className="text-[11px] font-medium text-[#f7a8b6]">Skipped input items:</p>
+                        {bulkParsed.result.skippedReasons.slice(0, 5).map((reason, idx) => (
+                          <p key={idx} className="text-[11px] text-[#9ea4b8]">
+                            {reason}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {bulkParsed.result.stories.length > 0 && (
+                      <div className="divide-y divide-[#282c3f] border border-[#282c3f] rounded-lg bg-[#141621]">
+                        {bulkParsed.result.stories.slice(0, 8).map((item, idx) => (
+                          <div
+                            key={`${item.title}-${idx}`}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                          >
+                            <span className="text-white truncate">{item.title}</span>
+                            <span className="text-[11px] text-[#8c92a6] shrink-0 tabular-nums">
+                              {item.category} · {item.status} · {item.chapters.length}{' '}
+                              {item.chapters.length === 1 ? 'part' : 'parts'}
+                            </span>
+                          </div>
+                        ))}
+                        {bulkParsed.result.stories.length > 8 && (
+                          <div className="px-3.5 py-2 text-[11px] text-[#8c92a6]">
+                            + {bulkParsed.result.stories.length - 8} more stories
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {bulkSummary && bulkSummary.failureMessages.length > 0 && (
+                  <div className="bg-[#2a1922] border border-[#5a293a] rounded-xl p-4 space-y-1.5">
+                    <p className="text-xs font-medium text-[#f7a8b6]">
+                      Upload issues ({bulkSummary.failureMessages.length}):
+                    </p>
+                    {bulkSummary.failureMessages.slice(0, 6).map((msg, idx) => (
+                      <p key={idx} className="text-[11px] text-[#f7c8d0] break-words">
+                        {msg}
+                      </p>
+                    ))}
                   </div>
                 )}
               </section>
